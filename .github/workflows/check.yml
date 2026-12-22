@@ -7,8 +7,12 @@ permissions:
   contents: read
 
 jobs:
-  gate:
-    runs-on: ubuntu-latest
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -21,8 +25,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - name: Require a Changeset
-        if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
+        if: ${{ runner.os == 'Linux' && !startsWith(github.head_ref, 'changeset-release/') }}
         run: pnpm changeset status --since=origin/${{ github.base_ref }}
+
+  gate:
+    needs: check
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every system to pass
+        run: test "${{ needs.check.result }}" = success
 
   check-package:
     uses: duyquangnvx/workflows/.github/workflows/check-package.yml@v1

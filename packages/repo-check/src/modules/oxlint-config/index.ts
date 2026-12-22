@@ -1,0 +1,55 @@
+import { extname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { DependenciesPolicy } from "eslint-plugin-boundaries";
+import type { OxlintConfig } from "oxlint";
+
+import { GENERIC_POLICIES, SETTINGS } from "./lib/boundaries.ts";
+import { BASE_OVERRIDES, BASE_RULES } from "./lib/rules.ts";
+
+/**
+ * `policies` say which Modules may import which; they follow the generic policies, and the last one
+ * that matches wins. `rules` replace base rules of the same name, and `overrides` follow the base ones.
+ */
+export type OxlintConfigOptions = {
+  readonly policies?: readonly DependenciesPolicy[];
+  readonly rules?: NonNullable<OxlintConfig["rules"]>;
+  readonly overrides?: NonNullable<OxlintConfig["overrides"]>;
+};
+
+const pathOf = (specifier: string): string => fileURLToPath(import.meta.resolve(specifier));
+
+const PLUGIN = pathOf(`./plugin${extname(import.meta.url)}`);
+const BOUNDARIES = pathOf("eslint-plugin-boundaries");
+
+/**
+ * Builds the shared Oxlint config, to export from `oxlint.config.ts` or to set as `lint` in a Vite+
+ * `vite.config.ts`.
+ */
+export function oxlintConfig({
+  policies = [],
+  rules = {},
+  overrides = [],
+}: OxlintConfigOptions = {}): OxlintConfig {
+  return {
+    plugins: ["typescript", "unicorn", "oxc", "import", "vitest", "node"],
+    jsPlugins: [PLUGIN, BOUNDARIES],
+    categories: { correctness: "error", suspicious: "error" },
+    options: { typeAware: true, reportUnusedDisableDirectives: "error" },
+    settings: SETTINGS,
+    rules: {
+      ...BASE_RULES,
+      "boundaries/dependencies": [
+        "error",
+        {
+          default: "allow",
+          checkInternals: true,
+          checkAllOrigins: true,
+          policies: [...GENERIC_POLICIES, ...policies],
+        },
+      ],
+      ...rules,
+    },
+    overrides: [...BASE_OVERRIDES, ...overrides],
+  };
+}
