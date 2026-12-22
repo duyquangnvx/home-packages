@@ -22,7 +22,8 @@ async function hold(): Promise<void> {
 
 if (process.env["MACHINE_LOCK_HELD"] === undefined) await hold();
 const [program = "", ...args] = process.argv.slice(2);
-const command = [program, ...args.map((arg) => `"${arg}"`)].join(" ");
+const replaceShell = process.platform === "win32" ? [] : ["exec"];
+const command = [...replaceShell, program, ...args.map((arg) => `"${arg}"`)].join(" ");
 const child = spawn(command, {
   stdio: "inherit",
   shell: true,

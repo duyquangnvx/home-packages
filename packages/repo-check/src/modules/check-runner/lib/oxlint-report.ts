@@ -8,6 +8,7 @@ import { parseReport } from "./json-report.ts";
 import type { StepReport } from "./step-report.ts";
 
 const PROGRAM = /^\s*oxlint/u;
+const REPLACE_SHELL = process.platform === "win32" ? "" : "exec ";
 const FORMAT_OPTION = /\s(?:--format|-f)(?:=|\s+)\S+/gu;
 
 const reportSchema = z.object({
@@ -35,7 +36,7 @@ async function failures(
   const oxlint = `node "${oxlintIn(dir)}"`;
   const command = script.replace(PROGRAM, () => oxlint).replace(FORMAT_OPTION, "");
   const { stdout } = await children.run({
-    command: `${command} --format=json`,
+    command: `${REPLACE_SHELL}${command} --format=json`,
     shell: true,
     stdout: "pipe",
   });
