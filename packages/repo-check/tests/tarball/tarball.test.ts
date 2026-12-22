@@ -49,7 +49,7 @@ const REPO = {
   "src/modules/a/index.ts": "export const a = 1;\n",
   "src/modules/b/index.ts": "export const b = 1;\n",
 };
-const MISTAKES = { "src/modules/a/index.ts": 'export { b as a } from "../b/index.ts";\n' };
+const MISTAKES = { "src/modules/a/index.ts": 'export { b as a } from "../b/index.js";\n' };
 
 const versionsSchema = z.object({ devDependencies: z.record(z.string(), z.string()) });
 

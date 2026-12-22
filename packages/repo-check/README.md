@@ -99,7 +99,7 @@ export default defineConfig({ lint: oxlintConfig({ policies: [] }) });
 Every option may be left out:
 
 - `policies`: [`boundaries/dependencies` policies](https://www.jsboundaries.dev/) for this repo's layering. They follow the generic ones, and the last policy that matches wins. They see imports of packages too (`disallow: { dependency: { source: "hono" } }`).
-- `rules`: replace base rules of the same name. A repo that sets `no-restricted-imports` repeats the entries for `process` and `node:process`, or loses them.
+- `rules`: replace base rules of the same name. A repo that sets `no-restricted-imports` or `no-restricted-properties` repeats the entries for `process`, or loses them.
 - `overrides`: follow the base ones. An existing repo turns a rule off here for the folders it has not cleaned yet.
 
 Do not pass the result through Oxlint's `extends`, which drops `settings`, and with them the boundaries.
@@ -109,7 +109,7 @@ Do not pass the result through Oxlint's `extends`, which drops `settings`, and w
 - **Categories** `correctness` and `suspicious`, type-aware rules included, without `--type-aware`.
 - **Escape hatches**: `any` and the unsafe uses of it, `@ts-ignore`, an empty `catch`, a skipped or focused test, a disable comment that no longer disables anything.
 - **Modules**: a Module is a folder at `src/modules/<name>/`. Its Entry points are the files at its root; its subfolders are private to it. Only tests import a `tests/` folder, and tests go through Entry points and their own Module's `tests/`. Modules import each other without cycles.
-- **Environment**: `process.env` and imports of `process` are reported outside `src/modules/env/`. The rule misses `const { env } = process`, `globalThis.process.env`, `globalThis["process"]["env"]` and an alias of `process`.
+- **Environment**: `process.env`, `globalThis.process` and imports of `process` are reported outside `src/modules/env/`, by `no-restricted-properties` and `no-restricted-imports`. They miss an alias (`const p = process`).
 - **Size**: 500 lines per file.
 - **Comments** (`repo-check/no-comments`): only JSDoc on an export, a lint or type directive, a license header and a shebang. A comment forced by a dependency or platform goes in `lint/allowed-comments.json`, read from the folder Oxlint runs in:
 
@@ -117,7 +117,7 @@ Do not pass the result through Oxlint's `extends`, which drops `settings`, and w
   [{ "file": "src/clock.ts", "comment": "Safari fires focus twice.", "reason": "Browser quirk." }]
   ```
 
-Module boundaries see only an import that resolves to a file: a relative path that ends in the file's real extension or in none. They miss `./impl.js` that stands for `impl.ts`, and a `paths` alias of `tsconfig.json`.
+Module boundaries see only an import that resolves to a file: a relative path that ends in the file's real extension, in none, or in the extension TypeScript emits for it (`./impl.js` for `impl.ts`). They miss a `paths` alias of `tsconfig.json`. A repo that adds its own `import/resolver` spreads the one in `settings` first, or loses the emitted extensions.
 
 ### Canaries
 

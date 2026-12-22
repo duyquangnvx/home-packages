@@ -51,6 +51,9 @@ async function lint(repo: string, ...args: readonly string[]): Promise<readonly 
 const MODULES = {
   "src/modules/a/index.ts": 'export { impl } from "./lib/impl.ts";\n',
   "src/modules/a/lib/impl.ts": "export const impl = 1;\nexport type Impl = number;\n",
+  "src/modules/a/lib/view.tsx": "export const view = 1;\n",
+  "src/modules/a/lib/esm.mts": "export const esm = 1;\n",
+  "src/modules/a/lib/common.cts": "export const common = 1;\n",
   "src/modules/a/tests/fixture.ts": "export const fixture = 1;\n",
   "src/modules/b/index.ts": "export const b = 1;\n",
   "src/modules/b/tests/fixture.ts": "export const fixture = 1;\n",
@@ -65,7 +68,7 @@ const MISTAKES: Readonly<Record<string, string>> = {
   "no-restricted-imports": 'export { argv } from "node:process";\n',
   "preserve-caught-error":
     'export function f(): void {\n  try {\n    JSON.parse("1");\n  } catch {\n    throw new Error("Expected JSON");\n  }\n}\n',
-  "node/no-process-env": "export const x = process.env.X;\n",
+  "no-restricted-properties": "export const x = process.env.X;\n",
   "repo-check/no-comments": "// Adds one.\nexport const x = 1;\n",
   "boundaries/dependencies": 'export { impl } from "./modules/a/lib/impl.ts";\n',
   "typescript/ban-ts-comment": "// @ts-expect-error\nexport const n: number = 'x';\n",
@@ -160,11 +163,20 @@ describe("rules", () => {
         "src/x.ts": "export const x = process.env.X;\n",
         "src/y.ts": 'export { env } from "node:process";\n',
         "src/z.ts": 'import { env } from "process";\nexport const z = env.Z;\n',
+        "src/bracket.ts": 'export const x = process["env"].X;\n',
+        "src/destructured.ts": "const { env } = process;\nexport const x = env.X;\n",
+        "src/global.ts": "export const x = globalThis.process.env.X;\n",
+        "src/global-bracket.ts": 'export const x = globalThis["process"]["env"].X;\n',
+        "src/other-member.ts": "export const x = process.platform;\n",
         "src/modules/env/index.ts":
           'import { env as raw } from "node:process";\nexport const env = { ...raw, ...process.env };\n',
       },
       reports: [
-        "src/x.ts node(no-process-env)",
+        "src/bracket.ts eslint(no-restricted-properties)",
+        "src/destructured.ts eslint(no-restricted-properties)",
+        "src/global-bracket.ts eslint(no-restricted-properties)",
+        "src/global.ts eslint(no-restricted-properties)",
+        "src/x.ts eslint(no-restricted-properties)",
         "src/y.ts eslint(no-restricted-imports)",
         "src/z.ts eslint(no-restricted-imports)",
       ],
@@ -215,6 +227,12 @@ describe("Module boundaries", () => {
     { from: "src/x.ts", to: "./modules/a/index.ts", allowed: true },
     { from: "src/x.ts", to: "./modules/a/lib/impl.ts", allowed: false },
     { from: "src/x.ts", to: "./modules/a/lib/impl", allowed: false },
+    { from: "src/x.ts", to: "./modules/a/index.js", allowed: true },
+    { from: "src/x.ts", to: "./modules/a/lib/impl.js", allowed: false },
+    { from: "src/x.ts", to: "./modules/a/lib/view.js", allowed: false },
+    { from: "src/x.ts", to: "./modules/a/lib/view.jsx", allowed: false },
+    { from: "src/x.ts", to: "./modules/a/lib/esm.mjs", allowed: false },
+    { from: "src/x.ts", to: "./modules/a/lib/common.cjs", allowed: false },
     { from: "src/x.ts", to: "./modules/a/tests/fixture.ts", allowed: false },
     { from: "src/modules/b/lib/x.ts", to: "../../a/index.ts", allowed: true },
     { from: "src/modules/b/lib/x.ts", to: "../../a/lib/impl.ts", allowed: false },
@@ -278,13 +296,13 @@ describe("what a repo passes", () => {
         rules: { "no-console": "off" },
         overrides: [
           { files: ["src/legacy/**"], rules: { "repo-check/no-comments": "off" } },
-          { files: ["src/modules/env/**"], rules: { "node/no-process-env": "error" } },
+          { files: ["src/modules/env/**"], rules: { "no-restricted-properties": ["error", { object: "process", property: "env" }] } },
         ],
       }`,
     );
 
     expect(await lint(repo)).toEqual([
-      "src/modules/env/index.ts node(no-process-env)",
+      "src/modules/env/index.ts eslint(no-restricted-properties)",
       "src/x.ts repo-check(no-comments)",
     ]);
   });
@@ -299,7 +317,7 @@ describe("a canary, a mistake under a disable comment", () => {
     },
     { rule: "repo-check/no-comments", file: "lint/canary/x.ts", mistake: "// Adds one." },
     {
-      rule: "node/no-process-env",
+      rule: "no-restricted-properties",
       file: "lint/canary/x.ts",
       mistake: "export const x = process.env.X;",
     },
@@ -316,25 +334,8 @@ describe("a canary, a mistake under a disable comment", () => {
   });
 });
 
-describe("known gaps, which a later Oxlint or plugin may close", () => {
-  it.each([
-    { form: "destructured", code: "const { env } = process;\nexport const x = env.X;\n" },
-    { form: "globalThis.process.env", code: "export const x = globalThis.process.env.X;\n" },
-    {
-      form: 'globalThis["process"]["env"]',
-      code: 'export const x = globalThis["process"]["env"].X;\n',
-    },
-    { form: "an alias of process", code: "const p = process;\nexport const x = p.env.X;\n" },
-  ])("node/no-process-env misses $form", async ({ code }) => {
-    expect(await lint(lintRepo({ "src/x.ts": code }))).toEqual([]);
-  });
+it("does not report an alias of process, a known gap a later Oxlint may close", async () => {
+  const code = "const p = process;\nexport const x = p.env.X;\n";
 
-  it("the boundaries miss ./impl.js that stands for impl.ts", async () => {
-    const repo = lintRepo({
-      ...MODULES,
-      "src/x.ts": 'export { impl } from "./modules/a/lib/impl.js";\n',
-    });
-
-    expect(await lint(repo)).toEqual([]);
-  });
+  expect(await lint(lintRepo({ "src/x.ts": code }))).toEqual([]);
 });

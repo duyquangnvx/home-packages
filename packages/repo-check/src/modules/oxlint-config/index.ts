@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { DependenciesPolicy } from "eslint-plugin-boundaries";
 import type { OxlintConfig } from "oxlint";
 
-import { GENERIC_POLICIES, SETTINGS } from "./lib/boundaries.ts";
+import { GENERIC_POLICIES, settingsWith } from "./lib/boundaries.ts";
 import { BASE_OVERRIDES, BASE_RULES } from "./lib/rules.ts";
 
 /**
@@ -19,7 +19,9 @@ export type OxlintConfigOptions = {
 
 const pathOf = (specifier: string): string => fileURLToPath(import.meta.resolve(specifier));
 
-const PLUGIN = pathOf(`./plugin${extname(import.meta.url)}`);
+const EXTENSION = extname(import.meta.url);
+const PLUGIN = pathOf(`./plugin${EXTENSION}`);
+const RESOLVER = pathOf(`./resolver${EXTENSION}`);
 const BOUNDARIES = pathOf("eslint-plugin-boundaries");
 
 /**
@@ -36,7 +38,7 @@ export function oxlintConfig({
     jsPlugins: [PLUGIN, BOUNDARIES],
     categories: { correctness: "error", suspicious: "error" },
     options: { typeAware: true, reportUnusedDisableDirectives: "error" },
-    settings: SETTINGS,
+    settings: settingsWith(RESOLVER),
     rules: {
       ...BASE_RULES,
       "boundaries/dependencies": [
