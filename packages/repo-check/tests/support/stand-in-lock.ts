@@ -12,7 +12,10 @@ async function hold(): Promise<void> {
   } catch {
     process.stderr.write("machine-lock: waiting for its holder\n");
     const socket = connect({ host: "127.0.0.1", port }).resume();
-    await once(socket, "close");
+    socket.on("error", () => socket.destroy());
+    await new Promise((resolve) => {
+      socket.once("close", resolve);
+    });
     await hold();
   }
 }
