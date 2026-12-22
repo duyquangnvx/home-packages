@@ -160,8 +160,9 @@ it("lists nothing for other tools, nor for a script of several commands", async 
     "package.json": packageJson({
       types: "exit 1",
       both: "oxlint --version && exit 1",
-      after: "vitest --version && test $# -eq 0 && exit 1",
+      after: "vitest --version && node only-without-arguments.mjs",
     }),
+    "only-without-arguments.mjs": "process.exit(process.argv.length === 2 ? 1 : 0);\n",
   });
 
   const { stdout } = await runBin("repo-check", ["types", "both", "after"], repo);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { oxlintReport } from "./oxlint-report.ts";
-import { pnpm } from "./pnpm.ts";
+import { runScript } from "./run-script.ts";
 import { NO_REPORT, type StepReport } from "./step-report.ts";
 import type { Step } from "./steps.ts";
 import { vitestReport } from "./vitest-report.ts";
@@ -16,7 +16,7 @@ type FailedStep = { readonly name: string; readonly failures: readonly string[] 
 function reportOf({ script }: Step, reportFile: string): StepReport {
   if (SEVERAL_COMMANDS.test(script)) return NO_REPORT;
   const [program] = script.trim().split(/\s/u);
-  if (program === "oxlint") return oxlintReport(script);
+  if (program === "oxlint") return oxlintReport(script, process.cwd());
   if (program === "vitest") return vitestReport(script, reportFile, process.cwd());
   return NO_REPORT;
 }
@@ -33,8 +33,9 @@ function readFailures(report: StepReport): readonly string[] {
 function runStep(step: Step, reportFile: string): readonly FailedStep[] {
   process.stdout.write(`\n> ${step.name}\n`);
   const report = reportOf(step, reportFile);
-  const { status } = pnpm(["run", "--silent", step.name, ...report.args]);
-  return status === 0 ? [] : [{ name: step.name, failures: readFailures(report) }];
+  return runScript(step.name, report.args)
+    ? []
+    : [{ name: step.name, failures: readFailures(report) }];
 }
 
 function failuresBlock(failed: readonly FailedStep[]): readonly string[] {

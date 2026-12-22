@@ -1,11 +1,15 @@
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { oxlintConfig } from "../src/modules/oxlint-config/index.ts";
 import { type Files, start, tempRepo } from "./support/temp-repo.ts";
 
-const CONFIG = join(import.meta.dirname, "..", "src", "modules", "oxlint-config", "index.ts");
+const CONFIG = pathToFileURL(
+  join(import.meta.dirname, "..", "src", "modules", "oxlint-config", "index.ts"),
+).href;
 
 const reportSchema = z.object({
   diagnostics: z.array(
@@ -38,7 +42,9 @@ async function lint(repo: string, ...args: readonly string[]): Promise<readonly 
   if (!stdout.startsWith("{")) throw new Error(`Expected a JSON report, got ${stdout}${stderr}`);
   return reportSchema
     .parse(JSON.parse(stdout))
-    .diagnostics.map(({ filename, code, message }) => `${filename} ${code ?? message}`)
+    .diagnostics.map(
+      ({ filename, code, message }) => `${filename.replaceAll("\\", "/")} ${code ?? message}`,
+    )
     .toSorted();
 }
 
@@ -49,6 +55,68 @@ const MODULES = {
   "src/modules/b/index.ts": "export const b = 1;\n",
   "src/modules/b/tests/fixture.ts": "export const fixture = 1;\n",
 };
+
+const UNKNOWN = "declare const unknownValue: any;\n";
+
+const MISTAKES: Readonly<Record<string, string>> = {
+  "no-console": "console.log(1);\n",
+  "no-empty": 'export function f(): void {\n  try {\n    JSON.parse("1");\n  } catch {}\n}\n',
+  "max-lines": `export const n = 1;\n${"\n".repeat(500)}`,
+  "no-restricted-imports": 'export { argv } from "node:process";\n',
+  "preserve-caught-error":
+    'export function f(): void {\n  try {\n    JSON.parse("1");\n  } catch {\n    throw new Error("Expected JSON");\n  }\n}\n',
+  "node/no-process-env": "export const x = process.env.X;\n",
+  "repo-check/no-comments": "// Adds one.\nexport const x = 1;\n",
+  "boundaries/dependencies": 'export { impl } from "./modules/a/lib/impl.ts";\n',
+  "typescript/ban-ts-comment": "// @ts-expect-error\nexport const n: number = 'x';\n",
+  "typescript/no-explicit-any": UNKNOWN,
+  "typescript/no-unsafe-assignment": `${UNKNOWN}export const x = unknownValue;\n`,
+  "typescript/no-unsafe-member-access": `${UNKNOWN}export const x = String(unknownValue.y);\n`,
+  "typescript/no-unsafe-call": `${UNKNOWN}unknownValue();\n`,
+  "typescript/no-unsafe-return": `${UNKNOWN}export const f = (): string => unknownValue;\n`,
+  "typescript/no-unsafe-argument": `${UNKNOWN}export const x = Math.abs(unknownValue);\n`,
+  "typescript/no-unnecessary-type-parameters": "export const f = <T>(x: T): string => String(x);\n",
+  "typescript/no-floating-promises":
+    "declare function save(): Promise<void>;\nexport function f(): void {\n  save();\n}\n",
+  "typescript/switch-exhaustiveness-check":
+    'export function f(x: "a" | "b"): void {\n  switch (x) {\n    case "a":\n      break;\n  }\n}\n',
+  "typescript/only-throw-error": 'export function f(): void {\n  throw "text";\n}\n',
+  "vitest/no-disabled-tests":
+    'import { expect, it } from "vitest";\nit.skip("x", () => {\n  expect(1).toBe(1);\n});\n',
+  "vitest/no-focused-tests":
+    'import { expect, it } from "vitest";\nit.only("x", () => {\n  expect(1).toBe(1);\n});\n',
+};
+
+const mistakeFile = (rule: string): string =>
+  `src/${rule.replace("/", ".")}${rule.startsWith("vitest/") ? ".test" : ""}.ts`;
+
+const codeOf = (rule: string): string => {
+  const [plugin, name] = rule.includes("/") ? rule.split("/") : ["eslint", rule];
+  return `${plugin}(${name})`;
+};
+
+it("reports every base rule that is on", async () => {
+  const on = Object.entries(oxlintConfig().rules ?? {}).filter(([, setting]) => setting !== "off");
+  expect(Object.keys(MISTAKES).toSorted()).toEqual(on.map(([rule]) => rule).toSorted());
+
+  const files = Object.entries(MISTAKES).map(([rule, content]): [string, string] => [
+    mistakeFile(rule),
+    content,
+  ]);
+  const reports = await lint(lintRepo({ ...MODULES, ...Object.fromEntries(files) }));
+
+  const expected = Object.keys(MISTAKES).map((rule) => `${mistakeFile(rule)} ${codeOf(rule)}`);
+  expect(reports).toEqual(expect.arrayContaining(expected));
+});
+
+it("leaves an exhaustive switch that returns from every case alone", async () => {
+  const repo = lintRepo({
+    "src/x.ts":
+      'export function f(x: "a" | "b"): number {\n  switch (x) {\n    case "a":\n      return 1;\n    case "b":\n      return 2;\n  }\n}\n',
+  });
+
+  expect(await lint(repo)).toEqual([]);
+});
 
 describe("rules", () => {
   it.each([
@@ -245,5 +313,28 @@ describe("a canary, a mistake under a disable comment", () => {
     expect(await lint(lintRepo(files, `{ rules: { "${rule}": "off" } }`))).toEqual([
       `${file} Unused oxlint-disable directive (no problems were reported).`,
     ]);
+  });
+});
+
+describe("known gaps, which a later Oxlint or plugin may close", () => {
+  it.each([
+    { form: "destructured", code: "const { env } = process;\nexport const x = env.X;\n" },
+    { form: "globalThis.process.env", code: "export const x = globalThis.process.env.X;\n" },
+    {
+      form: 'globalThis["process"]["env"]',
+      code: 'export const x = globalThis["process"]["env"].X;\n',
+    },
+    { form: "an alias of process", code: "const p = process;\nexport const x = p.env.X;\n" },
+  ])("node/no-process-env misses $form", async ({ code }) => {
+    expect(await lint(lintRepo({ "src/x.ts": code }))).toEqual([]);
+  });
+
+  it("the boundaries miss ./impl.js that stands for impl.ts", async () => {
+    const repo = lintRepo({
+      ...MODULES,
+      "src/x.ts": 'export { impl } from "./modules/a/lib/impl.js";\n',
+    });
+
+    expect(await lint(repo)).toEqual([]);
   });
 });

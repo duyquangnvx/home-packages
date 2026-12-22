@@ -9,6 +9,7 @@ import { changesSinceHead, gitPath } from "./lib/git.ts";
 const CHECK = "pnpm check:fast";
 const MAX_ATTEMPTS = 3;
 const TAIL_LINES = 60;
+const REASON_LENGTH = 200;
 const LET_STOP_EXIT = 0;
 const KEEP_WORKING_EXIT = 2;
 const OUTPUT_LIMIT = 64 * 1024 * 1024;
@@ -25,14 +26,22 @@ export function checkBeforeStop(hookInput: string): number {
   const attemptsFile = join(stateDir, `attempts-${session}`);
 
   const changes = changesSinceHead();
-  if (changes === undefined || changes === readState(passedFile)) return LET_STOP_EXIT;
+  if (changes.kind === "none") return LET_STOP_EXIT;
+  if (changes.kind === "known" && changes.fingerprint === readState(passedFile)) {
+    return LET_STOP_EXIT;
+  }
   const attempt = Number(readState(attemptsFile) || "0") + 1;
   if (attempt > MAX_ATTEMPTS) return LET_STOP_EXIT;
 
+  if (changes.kind === "unreadable") {
+    process.stderr.write(
+      `repo-check-stop: checking changes it cannot tell apart from the last ones: ${changes.reason.slice(0, REASON_LENGTH)}\n`,
+    );
+  }
   const check = spawnSync(CHECK, { shell: true, encoding: "utf8", maxBuffer: OUTPUT_LIMIT });
   mkdirSync(stateDir, { recursive: true });
   if (check.status === 0) {
-    writeFileSync(passedFile, changes);
+    if (changes.kind === "known") writeFileSync(passedFile, changes.fingerprint);
     rmSync(attemptsFile, { force: true });
     return LET_STOP_EXIT;
   }

@@ -6,7 +6,24 @@ import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 
 const PACKAGE = join(import.meta.dirname, "..", "..");
-const INHERITED = ["PATH", "PNPM_HOME", "TMPDIR", "SystemRoot", "PATHEXT"];
+const INHERITED = [
+  "PATH",
+  "PNPM_HOME",
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "SystemRoot",
+  "ComSpec",
+  "PATHEXT",
+  "APPDATA",
+  "LOCALAPPDATA",
+];
+const ON_WINDOWS = process.platform === "win32";
+
+export const BINS = {
+  "repo-check": join(PACKAGE, "src", "bin", "repo-check.ts"),
+  "repo-check-stop": join(PACKAGE, "src", "bin", "repo-check-stop.ts"),
+} as const;
 
 export type Files = Readonly<Record<string, string>>;
 
@@ -27,8 +44,8 @@ export type Running = {
 };
 
 export function tempDir(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "repo-check-test-")));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "repo-check-test-")));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   return dir;
 }
 
@@ -61,10 +78,11 @@ export function start(
       return value === undefined ? [] : [[name, value]];
     }),
   );
-  const child = spawn(command, args, {
-    cwd,
-    env: { HOME: cwd, USERPROFILE: cwd, ...inherited, ...env },
-  });
+  const options = { cwd, env: { HOME: cwd, USERPROFILE: cwd, ...inherited, ...env } };
+  const child =
+    ON_WINDOWS && command === "pnpm"
+      ? spawn([command, ...args.map((arg) => `"${arg}"`)].join(" "), { ...options, shell: true })
+      : spawn(command, args, options);
   let stdout = "";
   let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
@@ -82,12 +100,11 @@ export function start(
 }
 
 export const startBin = (
-  bin: "repo-check" | "repo-check-stop",
+  bin: keyof typeof BINS,
   args: readonly string[],
   cwd: string,
   options?: RunOptions,
-): Running =>
-  start(process.execPath, [join(PACKAGE, "src", "bin", `${bin}.ts`), ...args], cwd, options);
+): Running => start(process.execPath, [BINS[bin], ...args], cwd, options);
 
 export const runBin = (...args: Parameters<typeof startBin>): Promise<Finished> =>
   startBin(...args).finished;

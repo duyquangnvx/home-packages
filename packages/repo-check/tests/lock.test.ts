@@ -2,11 +2,19 @@ import { once } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { packageJson, runBin, startBin, tempDir, tempRepo } from "./support/temp-repo.ts";
+import {
+  BINS,
+  packageJson,
+  runBin,
+  start,
+  startBin,
+  tempDir,
+  tempRepo,
+} from "./support/temp-repo.ts";
 
 const LOCK = join(".agents", "home", "scripts", "machine-lock.ts");
 const INSTALLED = join(homedir(), LOCK);
@@ -73,6 +81,22 @@ describe.each(locks)("with $name", ({ file }) => {
     expect(stdout.trimEnd()).toMatch(/RESULT: FAIL \(two\)$/u);
     expect(code).toBe(1);
   });
+});
+
+it("gets through a lock that starts it in a shell, from a Node whose path has a space", async () => {
+  const home = homeWithLock(STAND_IN);
+  const node = join(tempDir(), "Program Files", basename(process.execPath));
+  mkdirSync(dirname(node));
+  copyFileSync(process.execPath, node);
+  const holder = await holdPort();
+  holder.release();
+
+  const { code, stdout } = await start(node, [BINS["repo-check"], "one"], repoLogging(), {
+    env: { HOME: home, USERPROFILE: home, MACHINE_LOCK_PORT: holder.port },
+  }).finished;
+
+  expect(stdout.trimEnd()).toMatch(/RESULT: PASS$/u);
+  expect(code).toBe(0);
 });
 
 it("runs without the lock where none is installed", async () => {

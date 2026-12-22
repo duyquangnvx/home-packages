@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, it } from "vitest";
@@ -20,6 +20,7 @@ function uncommittedRepo(): string {
   const repo = tempRepo({
     "package.json": packageJson({ "check:fast": CHECK_FAST }),
     state: "good",
+    "state.log": "",
   });
   git(repo, "init");
   return repo;
@@ -92,4 +93,50 @@ it("checks a repo that has no commit yet", async () => {
   writeFileSync(join(repo, "state"), "bad");
 
   expect((await stop(repo)).code).toBe(2);
+});
+
+const LONG_NAME = "n".repeat(170);
+const OVER_THE_OUTPUT_LIMIT = 65 * 1024 * 1024;
+
+it.each([
+  {
+    changes: "an untracked repo inside it",
+    make: (repo: string) => {
+      mkdirSync(join(repo, "nested"));
+      git(join(repo, "nested"), "init");
+      writeFileSync(join(repo, "nested", "file"), "1");
+      git(join(repo, "nested"), "add", "-A");
+      git(join(repo, "nested"), "commit", "--message", "start");
+    },
+  },
+  {
+    changes: "an untracked symlink to nothing",
+    make: (repo: string) => symlinkSync(join(repo, "nowhere"), join(repo, "link")),
+  },
+  {
+    changes: "more untracked names than a command line holds",
+    make: (repo: string) => {
+      for (let i = 0; i < 12_000; i += 1) writeFileSync(join(repo, `${LONG_NAME}${i}`), "");
+    },
+  },
+  {
+    changes: "a diff too large to read",
+    make: (repo: string) =>
+      writeFileSync(join(repo, "state.log"), "changed\n".repeat(OVER_THE_OUTPUT_LIMIT / 8)),
+  },
+])("still checks, and still gives up, with $changes", async ({ make }) => {
+  const repo = committedRepo();
+  make(repo);
+
+  expect((await stop(repo)).code).toBe(0);
+  expect(runs(repo)).toBe(1);
+
+  writeFileSync(join(repo, "state"), "bad");
+  for (const attempt of [1, 2, 3]) {
+    const { code, stderr } = await stop(repo);
+    expect(code).toBe(2);
+    expect(stderr).toContain(`attempt ${attempt} of 3`);
+  }
+  expect((await stop(repo)).code).toBe(0);
+  expect(runs(repo)).toBe(4);
 });

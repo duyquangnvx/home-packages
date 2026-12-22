@@ -7,12 +7,13 @@ import { runSteps } from "./lib/run-steps.ts";
 import { findSteps } from "./lib/steps.ts";
 
 const MACHINE_LOCK = join(homedir(), ".agents", "home", "scripts", "machine-lock.ts");
+const NODE_ON_PATH = "node";
 const LOCKED = "--locked";
 const FAILED_EXIT = 1;
 const USAGE_EXIT = 2;
 
 function rerunBehindMachineLock(names: readonly string[], program: string): boolean {
-  const command = [process.execPath, program, LOCKED, ...names];
+  const command = [NODE_ON_PATH, program, LOCKED, ...names];
   return spawnSync(process.execPath, [MACHINE_LOCK, ...command], { stdio: "inherit" }).status === 0;
 }
 

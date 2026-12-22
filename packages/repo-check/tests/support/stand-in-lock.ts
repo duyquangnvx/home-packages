@@ -22,8 +22,10 @@ async function hold(): Promise<void> {
 
 if (process.env["MACHINE_LOCK_HELD"] === undefined) await hold();
 const [program = "", ...args] = process.argv.slice(2);
-const run = spawnSync(program, args, {
+const command = [program, ...args.map((arg) => `"${arg}"`)].join(" ");
+const run = spawnSync(command, {
   stdio: "inherit",
+  shell: true,
   env: { ...process.env, MACHINE_LOCK_HELD: "1" },
 });
 process.exit(run.status ?? 1);

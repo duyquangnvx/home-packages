@@ -6,7 +6,7 @@ What a TypeScript repo needs to check itself: one command that runs its checks a
 pnpm add -D @duyquangnvx/repo-check oxlint oxlint-tsgolint
 ```
 
-Needs Node 22.18 or newer and pnpm. Your repo picks the versions of `oxlint` and `oxlint-tsgolint`.
+Needs Node 22.18 or newer and pnpm. Your repo picks the versions of `oxlint` and `oxlint-tsgolint`. pnpm also installs `eslint`, a peer dependency of `eslint-plugin-boundaries`; nothing runs it.
 
 ## `repo-check`
 
@@ -33,7 +33,7 @@ RESULT: FAIL (lint, test)
 | Exit code | Meaning                                                                                      |
 | --------- | -------------------------------------------------------------------------------------------- |
 | 0         | `RESULT: PASS`                                                                               |
-| 1         | `RESULT: FAIL (<steps>)`                                                                     |
+| 1         | `RESULT: FAIL (<steps>)`; without a `RESULT:` line, the machine lock itself failed           |
 | 2         | No step, or a step that is not a package script; nothing ran, and there is no `RESULT:` line |
 
 `Failures:` lists a failed step whose script is a single command that starts with `oxlint` or `vitest`, up to 20 lines each. To do so:
@@ -106,7 +106,7 @@ Do not pass the result through Oxlint's `extends`, which drops `settings`, and w
 - **Categories** `correctness` and `suspicious`, type-aware rules included, without `--type-aware`.
 - **Escape hatches**: `any` and the unsafe uses of it, `@ts-ignore`, an empty `catch`, a skipped or focused test, a disable comment that no longer disables anything.
 - **Modules**: a Module is a folder at `src/modules/<name>/`. Its Entry points are the files at its root; its subfolders are private to it. Only tests import a `tests/` folder, and tests go through Entry points and their own Module's `tests/`. Modules import each other without cycles.
-- **Environment**: `process.env` and imports of `process` are allowed only in `src/modules/env/`.
+- **Environment**: `process.env` and imports of `process` are reported outside `src/modules/env/`. The rule misses `const { env } = process`, `globalThis.process.env`, `globalThis["process"]["env"]` and an alias of `process`.
 - **Size**: 500 lines per file.
 - **Comments** (`repo-check/no-comments`): only JSDoc on an export, a lint or type directive, a license header and a shebang. A comment forced by a dependency or platform goes in `lint/allowed-comments.json`, read from the folder Oxlint runs in:
 

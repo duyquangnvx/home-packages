@@ -2,14 +2,16 @@ import { expect, it } from "vitest";
 
 import { packageJson, runBin, tempRepo } from "./support/temp-repo.ts";
 
+const printing = (text: string, code = 0): string =>
+  `node -e "console.log('${text}'); process.exit(${code})"`;
 const lastLine = (text: string): string | undefined => text.trimEnd().split("\n").at(-1);
 
 it("runs every step in order, even after a failure, and names the failed ones last", async () => {
   const repo = tempRepo({
     "package.json": packageJson({
-      one: "echo first",
-      two: "echo second && exit 3",
-      three: "echo third",
+      one: printing("first"),
+      two: printing("second", 3),
+      three: printing("third"),
       four: "exit 1",
     }),
   });

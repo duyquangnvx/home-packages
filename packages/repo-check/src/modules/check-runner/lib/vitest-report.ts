@@ -34,7 +34,7 @@ function defaultReporters(dir: string): readonly string[] {
 }
 
 function failures(reportFile: string, dir: string): readonly string[] {
-  const root = realpathSync(dir);
+  const root = realpathSync.native(dir);
   const { testResults } = parseReport(reportSchema, readFileSync(reportFile, "utf8"), "Vitest");
   return testResults.flatMap(({ name, status, message, assertionResults }) => {
     const file = relative(root, name).replaceAll("\\", "/");

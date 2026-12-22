@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,9 +85,8 @@ async function install(files: Files, ...packages: readonly string[]): Promise<st
 beforeAll(() => {
   const options = { cwd: PACKAGE, encoding: "utf8" } as const;
   packed = mkdtempSync(join(tmpdir(), "repo-check-pack-"));
-  storeDir = execFileSync("pnpm", ["store", "path"], options).trim();
-  execFileSync("pnpm", ["run", "build"], options);
-  execFileSync("pnpm", ["pack", "--pack-destination", packed], options);
+  storeDir = execSync("pnpm store path", options).trim();
+  execSync(`pnpm pack --pack-destination "${packed}"`, options);
   tarball = join(packed, readdirSync(packed)[0] ?? "");
 });
 
@@ -122,7 +121,7 @@ it("runs repo-check, with a config that TypeScript, Oxlint and Knip accept", asy
   );
   expect(broken.code).toBe(1);
 
-  const stop = await start(join(repo, "node_modules", ".bin", "repo-check-stop"), [], repo, {
+  const stop = await start("pnpm", ["exec", "repo-check-stop"], repo, {
     input: "{}",
   }).finished;
   expect(stop.stderr).toContain("session_id");
