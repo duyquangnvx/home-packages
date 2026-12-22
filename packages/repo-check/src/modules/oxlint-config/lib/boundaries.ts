@@ -1,9 +1,12 @@
 import type { DependenciesPolicy } from "eslint-plugin-boundaries";
 import type { OxlintConfig } from "oxlint";
 
-export const SETTINGS: NonNullable<OxlintConfig["settings"]> = {
+export const settingsWith = (
+  emittedFileResolver: string,
+): NonNullable<OxlintConfig["settings"]> => ({
   "import/resolver": {
     node: { extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"] },
+    [emittedFileResolver]: {},
   },
   "boundaries/elements": [
     {
@@ -20,7 +23,7 @@ export const SETTINGS: NonNullable<OxlintConfig["settings"]> = {
     },
     { pattern: "**", category: "code" },
   ],
-};
+});
 
 export const GENERIC_POLICIES: readonly DependenciesPolicy[] = [
   {

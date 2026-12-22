@@ -1,18 +1,22 @@
 import type { OxlintConfig } from "oxlint";
 
 const MAX_LINES = 500;
-const USE_ENV_MODULE =
-  "Read configuration from the env Module's Entry point, src/modules/env/index.ts, which parses process.env once at startup. Add this variable to the schema there and import `env` from it.";
+const CONFIGURATION =
+  "In an app, read configuration from the env Module's Entry point, src/modules/env/index.ts, which parses process.env once at startup: add this variable to the schema there and import `env` from it. In a library, take it from the caller as a parameter.";
 
 export const BASE_RULES: NonNullable<OxlintConfig["rules"]> = {
   "repo-check/no-comments": ["error", { allowlist: "lint/allowed-comments.json" }],
-  "node/no-process-env": "error",
+  "no-restricted-properties": [
+    "error",
+    { object: "process", property: "env", message: CONFIGURATION },
+    { object: "globalThis", property: "process", message: CONFIGURATION },
+  ],
   "no-restricted-imports": [
     "error",
     {
       paths: [
-        { name: "process", message: USE_ENV_MODULE },
-        { name: "node:process", message: USE_ENV_MODULE },
+        { name: "process", message: CONFIGURATION },
+        { name: "node:process", message: CONFIGURATION },
       ],
     },
   ],
@@ -43,6 +47,6 @@ export const BASE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
   { files: ["**/src/modules/**"], rules: { "import/no-cycle": "error" } },
   {
     files: ["**/src/modules/env/**"],
-    rules: { "node/no-process-env": "off", "no-restricted-imports": "off" },
+    rules: { "no-restricted-properties": "off", "no-restricted-imports": "off" },
   },
 ];
