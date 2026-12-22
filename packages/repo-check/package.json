@@ -1,6 +1,6 @@
 {
   "name": "@duyquangnvx/repo-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "One check command for a pnpm repo, a Stop hook for Claude Code, and a base Oxlint config",
   "keywords": [
     "check",
