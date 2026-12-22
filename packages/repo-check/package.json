@@ -1,0 +1,57 @@
+{
+  "name": "@duyquangnvx/repo-check",
+  "version": "0.0.0",
+  "description": "One check command for a pnpm repo, a Stop hook for Claude Code, and a base Oxlint config",
+  "keywords": [
+    "check",
+    "ci",
+    "claude-code",
+    "lint",
+    "oxlint",
+    "vitest"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/duyquangnvx/home-packages.git",
+    "directory": "packages/repo-check"
+  },
+  "bin": {
+    "repo-check": "./dist/bin/repo-check.js",
+    "repo-check-stop": "./dist/bin/repo-check-stop.js"
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/modules/oxlint-config/index.d.ts"
+  ],
+  "type": "module",
+  "exports": {
+    "./oxlint": {
+      "types": "./dist/modules/oxlint-config/index.d.ts",
+      "default": "./dist/modules/oxlint-config/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "eslint-plugin-boundaries": "^7.4.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@oxlint/plugins": "^1.98.0",
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": ">=7.0.2008"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

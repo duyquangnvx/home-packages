@@ -5,13 +5,28 @@
   "type": "module",
   "scripts": {
     "prepare": "lefthook install",
+    "build": "pnpm -r run build",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --format=agent",
+    "knip": "knip",
+    "test": "vitest run",
+    "test:tarball": "vitest run --config=vitest.tarball.config.ts",
+    "fix": "oxfmt && oxlint --fix",
+    "check:fast": "node packages/repo-check/src/bin/repo-check.ts typecheck lint",
+    "check": "node packages/repo-check/src/bin/repo-check.ts format:check typecheck lint knip test test:tarball"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
+    "@types/node": "^26.6.12",
+    "knip": "^6.56.2",
     "lefthook": "^2.3.3",
-    "oxfmt": "^0.83.0"
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   },
   "devEngines": {
     "packageManager": {

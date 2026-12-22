@@ -1,0 +1,55 @@
+import type { DependenciesPolicy } from "eslint-plugin-boundaries";
+import type { OxlintConfig } from "oxlint";
+
+export const SETTINGS: NonNullable<OxlintConfig["settings"]> = {
+  "import/resolver": {
+    node: { extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"] },
+  },
+  "boundaries/elements": [
+    {
+      type: "module",
+      pattern: "**/src/modules/*",
+      capture: ["path", "name"],
+      partialMatch: false,
+    },
+  ],
+  "boundaries/files": [
+    {
+      pattern: ["**/src/modules/*/tests/**", "**/src/modules/**/*.test.{ts,tsx}"],
+      category: "test",
+    },
+    { pattern: "**", category: "code" },
+  ],
+};
+
+export const GENERIC_POLICIES: readonly DependenciesPolicy[] = [
+  {
+    disallow: { to: { element: { type: "module", fileInternalPath: "*/**" } } },
+    message:
+      "Import the {{to.element.captured.name}} Module only through an Entry point, a file at src/modules/{{to.element.captured.name}}/; its subfolders are private. Export what callers need from an Entry point.",
+  },
+  { allow: { dependency: { relationship: { to: "internal" } } } },
+  {
+    disallow: { to: { file: { categories: "test" } } },
+    message:
+      "Only tests import a tests/ folder. Move what this code needs into the Module's lib/ and export it from an Entry point.",
+  },
+  {
+    from: { file: { categories: "test" } },
+    disallow: { to: { element: { type: "module", fileInternalPath: "*/**" } } },
+    message:
+      "Tests import only Entry points, the files at a Module's root, of any Module and their own Module's tests/ fixtures; lib/ and other Modules' tests/ are private. Test through the Entry point callers use.",
+  },
+  {
+    from: { file: { categories: "test" } },
+    allow: {
+      to: {
+        element: {
+          type: "module",
+          captured: { name: "{{from.element.captured.name}}" },
+          fileInternalPath: "tests/**",
+        },
+      },
+    },
+  },
+];

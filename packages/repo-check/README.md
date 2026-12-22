@@ -1,0 +1,127 @@
+# @duyquangnvx/repo-check
+
+What a TypeScript repo needs to check itself: one command that runs its checks and says what failed, a Stop hook for Claude Code, and a base Oxlint config. It has no config file and writes nothing into your repo.
+
+```sh
+pnpm add -D @duyquangnvx/repo-check oxlint oxlint-tsgolint
+```
+
+Needs Node 22.18 or newer and pnpm. Your repo picks the versions of `oxlint` and `oxlint-tsgolint`.
+
+## `repo-check`
+
+```jsonc
+// package.json
+"scripts": {
+  "check": "repo-check format:check typecheck lint knip test",
+  "check:fast": "repo-check typecheck lint"
+}
+```
+
+The arguments are scripts of the `package.json` in the current folder, run in order with pnpm. Every one runs, even after a failure. The last line is the verdict:
+
+```text
+Failures:
+  lint
+    src/modules/a/index.ts:1 boundaries(dependencies)
+  test
+    src/sum.test.ts > sum > adds
+
+RESULT: FAIL (lint, test)
+```
+
+| Exit code | Meaning                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------- |
+| 0         | `RESULT: PASS`                                                                               |
+| 1         | `RESULT: FAIL (<steps>)`                                                                     |
+| 2         | No step, or a step that is not a package script; nothing ran, and there is no `RESULT:` line |
+
+`Failures:` lists a failed step whose script is a single command that starts with `oxlint` or `vitest`, up to 20 lines each. To do so:
+
+- A failed `oxlint` script runs a second time, with `--format=json`.
+- A `vitest` script gets a JSON reporter added on its command line, where Vitest ignores the `reporters` of its config file. Name another reporter in the script itself (`vitest run --reporter=dot`). A script with its own `--outputFile` runs unchanged and is not listed.
+
+**Machine lock**: when `~/.agents/home/scripts/machine-lock.ts` exists, `repo-check` runs behind it, so that one check runs at a time on that machine. Elsewhere, such as in CI, it runs at once.
+
+## `repo-check-stop`
+
+A [Stop hook](https://code.claude.com/docs/en/hooks) that runs `pnpm check:fast` when Claude Code finishes with uncommitted changes. A failure sends the agent back with the end of the output; after three failed attempts in a session it gives up and lets the agent stop. Changes that passed once are not checked again.
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && node_modules/.bin/repo-check-stop",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+## `@duyquangnvx/repo-check/oxlint`
+
+```ts
+// oxlint.config.ts
+import { oxlintConfig } from "@duyquangnvx/repo-check/oxlint";
+
+export default oxlintConfig({
+  policies: [
+    {
+      from: { element: { type: "module", captured: { name: "client" } } },
+      disallow: { to: { element: { type: "module", captured: { name: "server" } } } },
+      message: "Client code cannot import the server Module.",
+    },
+  ],
+  rules: {},
+  overrides: [],
+});
+```
+
+With Vite+, the same call goes under `lint` in `vite.config.ts`:
+
+```ts
+import { oxlintConfig } from "@duyquangnvx/repo-check/oxlint";
+import { defineConfig } from "vite-plus";
+
+export default defineConfig({ lint: oxlintConfig({ policies: [] }) });
+```
+
+Every option may be left out:
+
+- `policies`: [`boundaries/dependencies` policies](https://www.jsboundaries.dev/) for this repo's layering. They follow the generic ones, and the last policy that matches wins. They see imports of packages too (`disallow: { dependency: { source: "hono" } }`).
+- `rules`: replace base rules of the same name. A repo that sets `no-restricted-imports` repeats the entries for `process` and `node:process`, or loses them.
+- `overrides`: follow the base ones. An existing repo turns a rule off here for the folders it has not cleaned yet.
+
+Do not pass the result through Oxlint's `extends`, which drops `settings`, and with them the boundaries.
+
+### What it checks
+
+- **Categories** `correctness` and `suspicious`, type-aware rules included, without `--type-aware`.
+- **Escape hatches**: `any` and the unsafe uses of it, `@ts-ignore`, an empty `catch`, a skipped or focused test, a disable comment that no longer disables anything.
+- **Modules**: a Module is a folder at `src/modules/<name>/`. Its Entry points are the files at its root; its subfolders are private to it. Only tests import a `tests/` folder, and tests go through Entry points and their own Module's `tests/`. Modules import each other without cycles.
+- **Environment**: `process.env` and imports of `process` are allowed only in `src/modules/env/`.
+- **Size**: 500 lines per file.
+- **Comments** (`repo-check/no-comments`): only JSDoc on an export, a lint or type directive, a license header and a shebang. A comment forced by a dependency or platform goes in `lint/allowed-comments.json`, read from the folder Oxlint runs in:
+
+  ```json
+  [{ "file": "src/clock.ts", "comment": "Safari fires focus twice.", "reason": "Browser quirk." }]
+  ```
+
+Module boundaries see only an import that resolves to a file: a relative path that ends in the file's real extension or in none. They miss `./impl.js` that stands for `impl.ts`, and a `paths` alias of `tsconfig.json`.
+
+### Canaries
+
+A canary is a file that breaks a rule under a disable comment. It passes while the rule reports, and fails the lint as an unused directive once the rule goes silent:
+
+```ts
+// lint/canary/src/modules/b/index.ts
+// oxlint-disable-next-line boundaries/dependencies
+export { impl } from "../a/lib/impl.ts";
+```

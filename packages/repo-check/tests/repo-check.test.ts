@@ -1,0 +1,52 @@
+import { expect, it } from "vitest";
+
+import { packageJson, runBin, tempRepo } from "./support/temp-repo.ts";
+
+const lastLine = (text: string): string | undefined => text.trimEnd().split("\n").at(-1);
+
+it("runs every step in order, even after a failure, and names the failed ones last", async () => {
+  const repo = tempRepo({
+    "package.json": packageJson({
+      one: "echo first",
+      two: "echo second && exit 3",
+      three: "echo third",
+      four: "exit 1",
+    }),
+  });
+
+  const { code, stdout } = await runBin("repo-check", ["one", "two", "three", "four"], repo);
+
+  expect(stdout).toMatch(/> one\nfirst\n\n> two\nsecond\n\n> three\nthird\n\n> four\n/u);
+  expect(lastLine(stdout)).toBe("RESULT: FAIL (two, four)");
+  expect(code).toBe(1);
+});
+
+it("passes when every step passes", async () => {
+  const repo = tempRepo({ "package.json": packageJson({ "a:b": "echo fine" }) });
+
+  const { code, stdout } = await runBin("repo-check", ["a:b"], repo);
+
+  expect(lastLine(stdout)).toBe("RESULT: PASS");
+  expect(code).toBe(0);
+});
+
+it.each([
+  { name: "no step", args: [], says: "expected at least one step" },
+  { name: "a step that is not a package script", args: ["one", "lnt"], says: "lnt" },
+])("refuses $name before anything runs", async ({ args, says }) => {
+  const repo = tempRepo({ "package.json": packageJson({ one: "echo first" }) });
+
+  const { code, stdout, stderr } = await runBin("repo-check", args, repo);
+
+  expect(stdout).toBe("");
+  expect(stderr).toContain(says);
+  expect(stderr).toContain("one");
+  expect(code).toBe(2);
+});
+
+it("refuses a folder without a package.json", async () => {
+  const { code, stderr } = await runBin("repo-check", ["one"], tempRepo({}));
+
+  expect(stderr).toMatch(/expected a package\.json in/u);
+  expect(code).toBe(2);
+});

@@ -1,0 +1,93 @@
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { onTestFinished } from "vitest";
+
+const PACKAGE = join(import.meta.dirname, "..", "..");
+const INHERITED = ["PATH", "PNPM_HOME", "TMPDIR", "SystemRoot", "PATHEXT"];
+
+export type Files = Readonly<Record<string, string>>;
+
+export type Finished = {
+  readonly code: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+type RunOptions = {
+  readonly env?: Files;
+  readonly input?: string;
+};
+
+export type Running = {
+  readonly stderrSoFar: () => string;
+  readonly finished: Promise<Finished>;
+};
+
+export function tempDir(): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "repo-check-test-")));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+export function writeFiles(dir: string, files: Files): void {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+}
+
+export function tempRepo(files: Files): string {
+  const dir = tempDir();
+  writeFiles(dir, { ".gitignore": "node_modules\n", ...files });
+  symlinkSync(join(PACKAGE, "node_modules"), join(dir, "node_modules"), "junction");
+  return dir;
+}
+
+export const packageJson = (scripts: Files): string =>
+  JSON.stringify({ name: "temp-repo", private: true, type: "module", scripts });
+
+export function start(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  { env = {}, input = "" }: RunOptions = {},
+): Running {
+  const inherited = Object.fromEntries(
+    INHERITED.flatMap((name) => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+  const child = spawn(command, args, {
+    cwd,
+    env: { HOME: cwd, USERPROFILE: cwd, ...inherited, ...env },
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  child.stdin.end(input);
+  const finished = new Promise<Finished>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) => resolve({ code, stdout, stderr }));
+  });
+  return { stderrSoFar: () => stderr, finished };
+}
+
+export const startBin = (
+  bin: "repo-check" | "repo-check-stop",
+  args: readonly string[],
+  cwd: string,
+  options?: RunOptions,
+): Running =>
+  start(process.execPath, [join(PACKAGE, "src", "bin", `${bin}.ts`), ...args], cwd, options);
+
+export const runBin = (...args: Parameters<typeof startBin>): Promise<Finished> =>
+  startBin(...args).finished;

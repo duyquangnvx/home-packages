@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "ignoreDependencies": ["eslint-plugin-boundaries"],
+      "vitest": { "config": ["vitest.config.ts", "vitest.tarball.config.ts"] }
+    },
+    "packages/repo-check": {
+      "entry": ["src/bin/*.ts", "tests/support/stand-in-lock.ts"],
+      "vitest": { "entry": ["tests/**/*.test.ts"] }
+    }
+  }
+}
