@@ -1,7 +1,15 @@
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 
 import { onTestFinished } from "vitest";
 
@@ -18,6 +26,7 @@ const INHERITED = [
   "APPDATA",
   "LOCALAPPDATA",
 ];
+const INSTALLED_BINS = join(PACKAGE, "node_modules", ".bin");
 const ON_WINDOWS = process.platform === "win32";
 
 export const BINS = {
@@ -39,6 +48,7 @@ type RunOptions = {
 };
 
 export type Running = {
+  readonly child: ChildProcess;
   readonly stderrSoFar: () => string;
   readonly finished: Promise<Finished>;
 };
@@ -56,10 +66,23 @@ export function writeFiles(dir: string, files: Files): void {
   }
 }
 
+function linkInstalledPackages(nodeModules: string): void {
+  const installed = join(PACKAGE, "node_modules");
+  const names = readdirSync(installed).flatMap((name) => {
+    if (name.startsWith(".")) return [];
+    if (!name.startsWith("@")) return [name];
+    return readdirSync(join(installed, name)).map((scoped) => join(name, scoped));
+  });
+  for (const name of names) {
+    mkdirSync(dirname(join(nodeModules, name)), { recursive: true });
+    symlinkSync(realpathSync.native(join(installed, name)), join(nodeModules, name), "junction");
+  }
+}
+
 export function tempRepo(files: Files): string {
   const dir = tempDir();
   writeFiles(dir, { ".gitignore": "node_modules\n", ...files });
-  symlinkSync(join(PACKAGE, "node_modules"), join(dir, "node_modules"), "junction");
+  linkInstalledPackages(join(dir, "node_modules"));
   return dir;
 }
 
@@ -75,7 +98,8 @@ export function start(
   const inherited = Object.fromEntries(
     INHERITED.flatMap((name) => {
       const value = process.env[name];
-      return value === undefined ? [] : [[name, value]];
+      if (value === undefined) return [];
+      return [[name, name === "PATH" ? `${INSTALLED_BINS}${delimiter}${value}` : value]];
     }),
   );
   const options = { cwd, env: { HOME: cwd, USERPROFILE: cwd, ...inherited, ...env } };
@@ -96,7 +120,7 @@ export function start(
     child.once("error", reject);
     child.once("close", (code) => resolve({ code, stdout, stderr }));
   });
-  return { stderrSoFar: () => stderr, finished };
+  return { child, stderrSoFar: () => stderr, finished };
 }
 
 export const startBin = (

@@ -1,14 +1,13 @@
-import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import type { Children } from "./children.ts";
 import { parseReport } from "./json-report.ts";
 import type { StepReport } from "./step-report.ts";
 
 const PROGRAM = /^\s*oxlint/u;
-const OUTPUT_LIMIT = 64 * 1024 * 1024;
 const FORMAT_OPTION = /\s(?:--format|-f)(?:=|\s+)\S+/gu;
 
 const reportSchema = z.object({
@@ -28,14 +27,17 @@ function oxlintIn(dir: string): string {
   return join(dirname(requireFromRepo.resolve("oxlint/package.json")), "bin", "oxlint");
 }
 
-function failures(script: string, dir: string): readonly string[] {
+async function failures(
+  script: string,
+  dir: string,
+  children: Children,
+): Promise<readonly string[]> {
   const oxlint = `node "${oxlintIn(dir)}"`;
   const command = script.replace(PROGRAM, () => oxlint).replace(FORMAT_OPTION, "");
-  const { stdout } = spawnSync(`${command} --format=json`, {
-    cwd: dir,
+  const { stdout } = await children.run({
+    command: `${command} --format=json`,
     shell: true,
-    encoding: "utf8",
-    maxBuffer: OUTPUT_LIMIT,
+    stdout: "pipe",
   });
   const { diagnostics } = parseReport(reportSchema, stdout, "Oxlint");
   const errors = diagnostics.filter(({ severity }) => severity === "error");
@@ -51,5 +53,5 @@ function failures(script: string, dir: string): readonly string[] {
 
 export const oxlintReport = (script: string, dir: string): StepReport => ({
   args: [],
-  failures: () => failures(script, dir),
+  failures: (children) => failures(script, dir, children),
 });

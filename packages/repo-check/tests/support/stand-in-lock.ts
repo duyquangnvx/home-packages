@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { connect, createServer } from "node:net";
 
@@ -23,9 +23,10 @@ async function hold(): Promise<void> {
 if (process.env["MACHINE_LOCK_HELD"] === undefined) await hold();
 const [program = "", ...args] = process.argv.slice(2);
 const command = [program, ...args.map((arg) => `"${arg}"`)].join(" ");
-const run = spawnSync(command, {
+const child = spawn(command, {
   stdio: "inherit",
   shell: true,
   env: { ...process.env, MACHINE_LOCK_HELD: "1" },
 });
-process.exit(run.status ?? 1);
+process.on("SIGTERM", () => child.kill("SIGTERM"));
+child.once("exit", (code) => process.exit(code ?? 1));

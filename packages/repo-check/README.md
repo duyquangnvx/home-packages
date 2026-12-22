@@ -35,6 +35,7 @@ RESULT: FAIL (lint, test)
 | 0         | `RESULT: PASS`                                                                               |
 | 1         | `RESULT: FAIL (<steps>)`; without a `RESULT:` line, the machine lock itself failed           |
 | 2         | No step, or a step that is not a package script; nothing ran, and there is no `RESULT:` line |
+| 128 + n   | Stopped by signal n                                                                          |
 
 `Failures:` lists a failed step whose script is a single command that starts with `oxlint` or `vitest`, up to 20 lines each. To do so:
 
@@ -42,6 +43,8 @@ RESULT: FAIL (lint, test)
 - A `vitest` script gets a JSON reporter added on its command line, where Vitest ignores the `reporters` of its config file. Name another reporter in the script itself (`vitest run --reporter=dot`). A script with its own `--outputFile` runs unchanged and is not listed.
 
 **Machine lock**: when `~/.agents/home/scripts/machine-lock.ts` exists, `repo-check` runs behind it, so that one check runs at a time on that machine. Elsewhere, such as in CI, it runs at once.
+
+**Signals**: SIGINT, SIGTERM and SIGHUP go on to the running step; no other step starts, and the exit code is 128 plus the signal's number, with no `RESULT:` line. SIGKILL, and SIGTERM on Windows, cannot be caught, so they leave the running step behind.
 
 ## `repo-check-stop`
 

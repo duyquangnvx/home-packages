@@ -49,7 +49,7 @@ function failures(reportFile: string, dir: string): readonly string[] {
 export function vitestReport(script: string, reportFile: string, dir: string): StepReport {
   if (script.includes("--outputFile")) return NO_REPORT;
   const jsonArgs = ["--reporter=json", `--outputFile.json=${reportFile}`];
-  const report = { args: jsonArgs, failures: () => failures(reportFile, dir) };
+  const report = { args: jsonArgs, failures: async () => failures(reportFile, dir) };
   if (script.includes("--reporter")) return report;
   try {
     const reporters = defaultReporters(dir).map((reporter) => `--reporter=${reporter}`);
@@ -57,7 +57,7 @@ export function vitestReport(script: string, reportFile: string, dir: string): S
   } catch (error) {
     return {
       args: [],
-      failures: () => {
+      failures: async () => {
         throw error;
       },
     };

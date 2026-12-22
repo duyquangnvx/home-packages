@@ -1,11 +1,9 @@
-import { once } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { createServer, type Server, type Socket } from "node:net";
-import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { freePort, holdPort, homeWithLock, locks, STAND_IN } from "./support/locks.ts";
 import {
   BINS,
   packageJson,
@@ -15,45 +13,6 @@ import {
   tempDir,
   tempRepo,
 } from "./support/temp-repo.ts";
-
-const LOCK = join(".agents", "home", "scripts", "machine-lock.ts");
-const INSTALLED = join(homedir(), LOCK);
-const STAND_IN = join(import.meta.dirname, "support", "stand-in-lock.ts");
-
-const locks = [
-  { name: "a stand-in for the lock", file: STAND_IN },
-  ...(existsSync(INSTALLED) ? [{ name: "the installed lock", file: INSTALLED }] : []),
-];
-
-type Holder = { readonly port: string; readonly release: () => void };
-
-async function holdPort(): Promise<Holder> {
-  const waiting = new Set<Socket>();
-  const server: Server = createServer((socket) => {
-    waiting.add(socket);
-    socket.on("error", () => socket.destroy());
-    socket.write("machine-lock another check\n");
-  });
-  server.listen({ host: "127.0.0.1", port: 0 });
-  await once(server, "listening");
-  const address = server.address();
-  if (address === null || typeof address === "string") {
-    throw new Error(`Expected the holder to listen on a port, got ${address}`);
-  }
-  const release = (): void => {
-    server.close();
-    for (const socket of waiting) socket.destroy();
-  };
-  onTestFinished(release);
-  return { port: String(address.port), release };
-}
-
-function homeWithLock(file: string): string {
-  const home = tempDir();
-  mkdirSync(join(home, ".agents", "home", "scripts"), { recursive: true });
-  copyFileSync(file, join(home, LOCK));
-  return home;
-}
 
 const repoLogging = (): string =>
   tempRepo({
@@ -88,11 +47,9 @@ it("gets through a lock that starts it in a shell, from a Node whose path has a 
   const node = join(tempDir(), "Program Files", basename(process.execPath));
   mkdirSync(dirname(node));
   copyFileSync(process.execPath, node);
-  const holder = await holdPort();
-  holder.release();
 
   const { code, stdout } = await start(node, [BINS["repo-check"], "one"], repoLogging(), {
-    env: { HOME: home, USERPROFILE: home, MACHINE_LOCK_PORT: holder.port },
+    env: { HOME: home, USERPROFILE: home, MACHINE_LOCK_PORT: await freePort() },
   }).finished;
 
   expect(stdout.trimEnd()).toMatch(/RESULT: PASS$/u);

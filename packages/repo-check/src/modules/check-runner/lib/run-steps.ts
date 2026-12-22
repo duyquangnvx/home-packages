@@ -2,13 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Children } from "./children.ts";
 import { oxlintReport } from "./oxlint-report.ts";
-import { runScript } from "./run-script.ts";
 import { NO_REPORT, type StepReport } from "./step-report.ts";
 import type { Step } from "./steps.ts";
 import { vitestReport } from "./vitest-report.ts";
 
 const LISTED_PER_STEP = 20;
+const PNPM_NEEDS_A_SHELL = process.platform === "win32";
 const SEVERAL_COMMANDS = /[;&|\n]/u;
 
 type FailedStep = { readonly name: string; readonly failures: readonly string[] };
@@ -21,21 +22,43 @@ function reportOf({ script }: Step, reportFile: string): StepReport {
   return NO_REPORT;
 }
 
-function readFailures(report: StepReport): readonly string[] {
+async function readFailures(report: StepReport, children: Children): Promise<readonly string[]> {
   try {
-    return report.failures();
+    return await report.failures(children);
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     return [`${error.message.split("\n")[0]}; the step's output above shows what failed`];
   }
 }
 
-function runStep(step: Step, reportFile: string): readonly FailedStep[] {
+async function runScript(
+  name: string,
+  args: readonly string[],
+  { run }: Children,
+): Promise<boolean> {
+  const pnpmArgs = ["run", "--silent", name, ...args];
+  const { ok } = await run(
+    PNPM_NEEDS_A_SHELL
+      ? {
+          command: ["pnpm", ...pnpmArgs.map((arg) => `"${arg}"`)].join(" "),
+          shell: true,
+          stdout: "inherit",
+        }
+      : { command: "pnpm", args: pnpmArgs, stdout: "inherit" },
+  );
+  return ok;
+}
+
+async function runStep(
+  step: Step,
+  reportFile: string,
+  children: Children,
+): Promise<readonly FailedStep[]> {
   process.stdout.write(`\n> ${step.name}\n`);
   const report = reportOf(step, reportFile);
-  return runScript(step.name, report.args)
-    ? []
-    : [{ name: step.name, failures: readFailures(report) }];
+  if (await runScript(step.name, report.args, children)) return [];
+  if (children.stoppedBy() !== undefined) return [];
+  return [{ name: step.name, failures: await readFailures(report, children) }];
 }
 
 function failuresBlock(failed: readonly FailedStep[]): readonly string[] {
@@ -51,10 +74,14 @@ function failuresBlock(failed: readonly FailedStep[]): readonly string[] {
   return sections.length === 0 ? [] : ["Failures:", ...sections, ""];
 }
 
-export function runSteps(steps: readonly Step[]): boolean {
+export async function runSteps(steps: readonly Step[], children: Children): Promise<boolean> {
   const reports = mkdtempSync(join(tmpdir(), "repo-check-"));
   try {
-    const failed = steps.flatMap((step, index) => runStep(step, join(reports, `${index}.json`)));
+    const failed: FailedStep[] = [];
+    for (const [index, step] of steps.entries()) {
+      failed.push(...(await runStep(step, join(reports, `${index}.json`), children)));
+      if (children.stoppedBy() !== undefined) return false;
+    }
     const verdict =
       failed.length === 0
         ? "RESULT: PASS"
