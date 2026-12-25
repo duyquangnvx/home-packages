@@ -9,6 +9,8 @@ import { findSteps } from "./lib/steps.ts";
 const MACHINE_LOCK = join(homedir(), ".agents", "home", "scripts", "machine-lock.ts");
 const NODE_ON_PATH = "node";
 const LOCKED = "--locked";
+const LIGHT_LANE = "--light";
+const STEPS_WITHOUT_TESTS = new Set(["build", "format:check", "knip", "lint", "typecheck"]);
 const FAILED_EXIT = 1;
 const USAGE_EXIT = 2;
 const SIGNAL_EXIT_BASE = 128;
@@ -18,9 +20,10 @@ async function rerunBehindMachineLock(
   program: string,
   children: Children,
 ): Promise<boolean> {
+  const lane = names.every((name) => STEPS_WITHOUT_TESTS.has(name)) ? [LIGHT_LANE] : [];
   const { ok } = await children.run({
     command: process.execPath,
-    args: [MACHINE_LOCK, NODE_ON_PATH, program, LOCKED, ...names],
+    args: [MACHINE_LOCK, ...lane, NODE_ON_PATH, program, LOCKED, ...names],
     stdout: "inherit",
   });
   return ok;
