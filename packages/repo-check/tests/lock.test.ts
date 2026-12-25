@@ -14,6 +14,8 @@ import {
   tempRepo,
 } from "./support/temp-repo.ts";
 
+const FAILS_WITHIN = { timeout: 20_000 };
+
 const repoLogging = (): string =>
   tempRepo({
     "package.json": packageJson({
@@ -39,6 +41,48 @@ describe.each(locks)("with $name", ({ file }) => {
     expect(readFileSync(join(repo, "ran"), "utf8")).toBe("1");
     expect(stdout.trimEnd()).toMatch(/RESULT: FAIL \(two\)$/u);
     expect(code).toBe(1);
+  });
+
+  it(
+    "runs a check without tests beside the one that holds the full lane",
+    FAILS_WITHIN,
+    async () => {
+      const holder = await holdPort();
+      const home = homeWithLock(file);
+      const repo = tempRepo({ "package.json": packageJson({ build: "exit 0", lint: "exit 0" }) });
+
+      const { code, stdout, stderr } = await runBin("repo-check", ["build", "lint"], repo, {
+        env: {
+          HOME: home,
+          USERPROFILE: home,
+          MACHINE_LOCK_PORT: holder.port,
+          MACHINE_LOCK_LIGHT_PORT: await freePort(),
+        },
+      });
+
+      expect(stderr).not.toContain("machine-lock:");
+      expect(stdout.trimEnd()).toMatch(/RESULT: PASS$/u);
+      expect(code).toBe(0);
+    },
+  );
+
+  it("keeps a check with one step of tests in the full lane", FAILS_WITHIN, async () => {
+    const holder = await holdPort();
+    const home = homeWithLock(file);
+    const repo = tempRepo({ "package.json": packageJson({ lint: "exit 0", test: "exit 0" }) });
+    const { stderrSoFar, finished } = startBin("repo-check", ["lint", "test"], repo, {
+      env: {
+        HOME: home,
+        USERPROFILE: home,
+        MACHINE_LOCK_PORT: holder.port,
+        MACHINE_LOCK_LIGHT_PORT: await freePort(),
+      },
+    });
+
+    await expect.poll(stderrSoFar, { timeout: 10_000 }).toContain("waiting for");
+    holder.release();
+
+    expect((await finished).code).toBe(0);
   });
 });
 
