@@ -1,5 +1,13 @@
 # @duyquangnvx/repo-check
 
+## 0.3.0
+
+### Minor Changes
+
+- d84628d: A check without tests no longer waits for one that runs them. When every step is one of `build`, `format:check`, `knip`, `lint` and `typecheck`, `repo-check` takes the `--light` lane of the machine lock.
+
+  Where `~/.agents/home/scripts/machine-lock.ts` exists, update it first: a version without `--light` cannot start the check. Without that file nothing changes.
+
 ## 0.2.0
 
 ### Minor Changes
