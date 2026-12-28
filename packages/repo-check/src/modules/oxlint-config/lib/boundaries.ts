@@ -25,6 +25,30 @@ export const settingsWith = (
   ],
 });
 
+const everySpecifierOf = (name: string): readonly string[] => [
+  name,
+  `${name}/**`,
+  `node:${name}`,
+  `node:${name}/**`,
+];
+
+export const policiesOf = (
+  owners: Readonly<Record<string, readonly string[]>>,
+): readonly DependenciesPolicy[] =>
+  Object.entries(owners).flatMap(([owner, packages]) => {
+    const source = packages.flatMap(everySpecifierOf);
+    return [
+      {
+        disallow: { dependency: { source } },
+        message: `Only the ${owner} Module, src/modules/${owner}/, imports ${packages.join(", ")}. Call its Entry point, and export there what is missing.`,
+      },
+      {
+        from: { element: { type: "module", captured: { name: owner } } },
+        allow: { dependency: { source } },
+      },
+    ];
+  });
+
 export const GENERIC_POLICIES: readonly DependenciesPolicy[] = [
   {
     disallow: { to: { element: { type: "module", fileInternalPath: "*/**" } } },

@@ -6,6 +6,7 @@ const CONFIGURATION =
 
 export const BASE_RULES: NonNullable<OxlintConfig["rules"]> = {
   "repo-check/no-comments": ["error", { allowlist: "lint/allowed-comments.json" }],
+  "repo-check/real-file-name": "error",
   "no-restricted-properties": [
     "error",
     { object: "process", property: "env", message: CONFIGURATION },

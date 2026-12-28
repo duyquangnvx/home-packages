@@ -18,7 +18,8 @@
   },
   "bin": {
     "repo-check": "./dist/bin/repo-check.js",
-    "repo-check-stop": "./dist/bin/repo-check-stop.js"
+    "repo-check-stop": "./dist/bin/repo-check-stop.js",
+    "repo-check-types": "./dist/bin/repo-check-types.js"
   },
   "files": [
     "dist/**/*.js",
