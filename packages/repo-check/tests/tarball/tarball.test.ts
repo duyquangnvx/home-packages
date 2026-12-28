@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +70,7 @@ const runPnpm = (repo: string, ...args: readonly string[]): Promise<Finished> =>
 async function install(files: Files, ...packages: readonly string[]): Promise<string> {
   const repo = tempDir();
   writeFiles(repo, { ...REPO, ...files });
+  execFileSync("git", ["init", "-q"], { cwd: repo });
   const { code, stdout, stderr } = await runPnpm(
     repo,
     "add",
@@ -98,7 +99,7 @@ it("runs repo-check, with a config that TypeScript, Oxlint and Knip accept", asy
       "package.json": packageJson({
         check: "repo-check typecheck lint knip",
         knip: "knip",
-        typecheck: "tsc",
+        typecheck: "repo-check-types",
         lint: "oxlint",
       }),
       "oxlint.config.ts": `import { oxlintConfig } from "@duyquangnvx/repo-check/oxlint";\n\nexport default oxlintConfig(${OPTIONS});\n`,
@@ -117,7 +118,7 @@ it("runs repo-check, with a config that TypeScript, Oxlint and Knip accept", asy
   writeFiles(repo, MISTAKES);
   const broken = await runPnpm(repo, "run", "check");
   expect(broken.stdout).toContain(
-    "Failures:\n  lint\n    src/modules/a/index.ts:1 boundaries(dependencies)\n\nRESULT: FAIL (lint)\n",
+    "Failures:\n  lint\n    src/modules/a/index.ts:1 repo-check(real-file-name)\n    src/modules/a/index.ts:1 boundaries(dependencies)\n\nRESULT: FAIL (lint)\n",
   );
   expect(broken.code).toBe(1);
 

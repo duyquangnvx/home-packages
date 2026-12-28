@@ -70,6 +70,7 @@ const MISTAKES: Readonly<Record<string, string>> = {
     'export function f(): void {\n  try {\n    JSON.parse("1");\n  } catch {\n    throw new Error("Expected JSON");\n  }\n}\n',
   "no-restricted-properties": "export const x = process.env.X;\n",
   "repo-check/no-comments": "// Adds one.\nexport const x = 1;\n",
+  "repo-check/real-file-name": 'export { b } from "./modules/b/index.js";\n',
   "boundaries/dependencies": 'export { impl } from "./modules/a/lib/impl.ts";\n',
   "typescript/ban-ts-comment": "// @ts-expect-error\nexport const n: number = 'x';\n",
   "typescript/no-explicit-any": UNKNOWN,
@@ -198,6 +199,30 @@ describe("rules", () => {
       reports: ["src/x.ts repo-check(no-comments)"],
     },
     {
+      group: "an import of a TypeScript file by a name no file has",
+      files: {
+        "src/x.ts": 'export { y } from "./y.js";\n',
+        "src/all.ts": 'export * from "./y.js";\n',
+        "src/view.ts": 'import { view } from "./lib/view.jsx";\nexport const v = view;\n',
+        "src/lazy.ts": 'export const load = async (): Promise<unknown> => import("./y.js");\n',
+        "src/template.ts": "export const load = async (): Promise<unknown> => import(`./y.js`);\n",
+        "src/y.ts": "export const y = 1;\n",
+        "src/lib/view.tsx": "export const view = 1;\n",
+        "src/right.ts": 'export { y } from "./y.ts";\n',
+        "src/package.ts": 'export { z } from "zod/v4/index.js";\n',
+        "src/generated.ts": 'export { real } from "./real.js";\n',
+        "src/real.js": "export const real = 1;\n",
+        "src/real.d.ts": "export declare const real: number;\n",
+      },
+      reports: [
+        "src/all.ts repo-check(real-file-name)",
+        "src/lazy.ts repo-check(real-file-name)",
+        "src/template.ts repo-check(real-file-name)",
+        "src/view.ts repo-check(real-file-name)",
+        "src/x.ts repo-check(real-file-name)",
+      ],
+    },
+    {
       group: "a cycle between Modules",
       files: {
         "src/modules/a/index.ts":
@@ -245,7 +270,10 @@ describe("Module boundaries", () => {
     { from: "src/modules/a/lib/x.test.ts", to: "./impl.ts", allowed: false },
     { from: "src/modules/a/lib/x.test.tsx", to: "./impl.ts", allowed: false },
   ])("let $from import $to: $allowed", async ({ from, to, allowed }) => {
-    const repo = lintRepo({ ...MODULES, [from]: `export * from "${to}";\n` });
+    const repo = lintRepo(
+      { ...MODULES, [from]: `export * from "${to}";\n` },
+      '{ rules: { "repo-check/real-file-name": "off" } }',
+    );
 
     const reports = await lint(repo);
 
@@ -282,6 +310,68 @@ describe("what a repo passes", () => {
     expect(await lint(repo)).toEqual([
       "src/modules/a/routes.ts boundaries(dependencies)",
       "src/modules/b/zod.ts boundaries(dependencies)",
+    ]);
+  });
+
+  it("lets only its owner import a package, by its name, a subpath or with node:", async () => {
+    const repo = lintRepo(
+      {
+        "src/modules/schema/index.ts": 'export { z } from "zod";\n',
+        "src/modules/schema/lib/deep.ts": 'export { z } from "zod/v4";\n',
+        "src/modules/b/index.ts": 'export { z } from "zod";\n',
+        "src/modules/b/deep.ts": 'export { z } from "zod/v4";\n',
+        "src/modules/b/start.ts": 'export { spawn } from "node:child_process";\n',
+        "src/modules/b/start-bare.ts": 'export { spawn } from "child_process";\n',
+        "src/modules/b/paths.ts": 'export { join } from "node:path";\n',
+        "src/allowed.ts": 'export { z } from "zod";\n',
+      },
+      `{
+        owners: { schema: ["zod"], programs: ["child_process"] },
+        policies: [{ from: { file: { path: "src/allowed.ts" } }, allow: { dependency: { source: "zod" } } }],
+      }`,
+    );
+
+    expect(await lint(repo)).toEqual([
+      "src/modules/b/deep.ts boundaries(dependencies)",
+      "src/modules/b/index.ts boundaries(dependencies)",
+      "src/modules/b/start-bare.ts boundaries(dependencies)",
+      "src/modules/b/start.ts boundaries(dependencies)",
+    ]);
+  });
+
+  it("loads its own plugin beside the base ones, and skips the files it ignores", async () => {
+    const repo = lintRepo(
+      {
+        ...MODULES,
+        "lint/index.ts": `import type { Plugin, Rule } from "@oxlint/plugins";
+
+const noTodo: Rule = {
+  create: (context) => ({
+    Identifier(node) {
+      if (node.name === "todo") context.report({ node, message: "Finish it." });
+    },
+  }),
+};
+const plugin: Plugin = { meta: { name: "local" }, rules: { "no-todo": noTodo } };
+
+export default plugin;
+`,
+        "src/x.ts": "export const todo = 1;\n",
+        "src/y.ts": 'export { impl } from "./modules/a/lib/impl.ts";\n',
+        "src/z.ts": "// Adds one.\nexport const z = 1;\n",
+        "externals/x.ts": "// Adds one.\nexport const todo = 1;\n",
+      },
+      `{
+        jsPlugins: ["./lint/index.ts"],
+        rules: { "local/no-todo": "error" },
+        ignorePatterns: ["externals/**"],
+      }`,
+    );
+
+    expect(await lint(repo)).toEqual([
+      "src/x.ts local(no-todo)",
+      "src/y.ts boundaries(dependencies)",
+      "src/z.ts repo-check(no-comments)",
     ]);
   });
 

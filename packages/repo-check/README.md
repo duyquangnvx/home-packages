@@ -1,6 +1,6 @@
 # @duyquangnvx/repo-check
 
-What a TypeScript repo needs to check itself: one command that runs its checks and says what failed, a Stop hook for Claude Code, and a base Oxlint config. It has no config file and writes nothing into your repo.
+What a TypeScript repo needs to check itself: one command that runs its checks and says what failed, a typecheck that names the files it never read, a Stop hook for Claude Code, and a base Oxlint config. It has no config file and writes nothing into your repo.
 
 ```sh
 pnpm add -D @duyquangnvx/repo-check oxlint oxlint-tsgolint
@@ -45,6 +45,23 @@ RESULT: FAIL (lint, test)
 **Machine lock**: when `~/.agents/home/scripts/machine-lock.ts` exists, `repo-check` runs behind it, so that one check runs at a time on that machine. When every step is one of `build`, `format:check`, `knip`, `lint` and `typecheck`, it takes the lock's `--light` lane and need not wait for a check that runs tests. Elsewhere, such as in CI, it runs at once.
 
 **Signals**: SIGINT, SIGTERM and SIGHUP go on to the running step; no other step starts, and the exit code is 128 plus the signal's number, with no `RESULT:` line. SIGKILL, and SIGTERM on Windows, cannot be caught, so they leave the running step behind.
+
+## `repo-check-types`
+
+`tsc` passes in silence on a file no `include` matches, and in a workspace on a package whose own `typecheck` nobody runs. This command typechecks each tsconfig it is given, `tsconfig.json` when it is given none, and fails on every TypeScript file git knows that none of them reads:
+
+```jsonc
+// package.json
+"scripts": {
+  "typecheck": "repo-check-types tsconfig.json apps/web/tsconfig.json packages/core/tsconfig.build.json"
+}
+```
+
+```text
+apps/admin/src/main.ts: no tsconfig given to repo-check-types reads this file, so nothing checks its types. …
+```
+
+It runs `tsc --noEmit` from the repo's `typescript`, so one script at the root covers every package, and a build config is checked without building. `--except=<glob>`, which may be repeated, leaves out files that are not meant to typecheck, such as fixtures. It exits with 0, with 1 on a type error or an unread file, and with 2 on an unknown option. It needs git.
 
 ## `repo-check-stop`
 
@@ -98,9 +115,12 @@ export default defineConfig({ lint: oxlintConfig({ policies: [] }) });
 
 Every option may be left out:
 
+- `owners`: the packages and Node built-ins that only one Module imports, by its name: `{ http: ["hono"], programs: ["child_process"] }`. Subpaths, the `node:` prefix, `import()`, `require` and type-only imports are covered; `createRequire` and `process.getBuiltinModule` are not. An `allow` in `policies` exempts another file.
 - `policies`: [`boundaries/dependencies` policies](https://www.jsboundaries.dev/) for this repo's layering. They follow the generic ones, and the last policy that matches wins. They see imports of packages too (`disallow: { dependency: { source: "hono" } }`).
 - `rules`: replace base rules of the same name. A repo that sets `no-restricted-imports` or `no-restricted-properties` repeats the entries for `process`, or loses them.
 - `overrides`: follow the base ones. An existing repo turns a rule off here for the folders it has not cleaned yet.
+- `jsPlugins`: plugins with the repo's own rules, loaded beside the base ones: `["./lint/index.ts"]`. Written in TypeScript with `Plugin` and `Rule` from `@oxlint/plugins`, they pass the base's rules on untyped values.
+- `ignorePatterns`: files Oxlint skips, such as generated or vendored code.
 
 Do not pass the result through Oxlint's `extends`, which drops `settings`, and with them the boundaries.
 
@@ -110,6 +130,7 @@ Do not pass the result through Oxlint's `extends`, which drops `settings`, and w
 - **Escape hatches**: `any` and the unsafe uses of it, `@ts-ignore`, an empty `catch`, a skipped or focused test, a disable comment that no longer disables anything.
 - **Modules**: a Module is a folder at `src/modules/<name>/`. Its Entry points are the files at its root; its subfolders are private to it. Only tests import a `tests/` folder, and tests go through Entry points and their own Module's `tests/`. Modules import each other without cycles.
 - **Environment**: `process.env`, `globalThis.process` and imports of `process` are reported outside `src/modules/env/`, by `no-restricted-properties` and `no-restricted-imports`. They miss an alias (`const p = process`).
+- **File names** (`repo-check/real-file-name`): an import of `./x.js` where only `x.ts` exists. `tsc` accepts it, and Node, which runs the source as it is, does not. A repo whose build keeps `./x.js` turns it off in `rules`.
 - **Size**: 500 lines per file.
 - **Comments** (`repo-check/no-comments`): only JSDoc on an export, a lint or type directive, a license header and a shebang. A comment forced by a dependency or platform goes in `lint/allowed-comments.json`, read from the folder Oxlint runs in:
 

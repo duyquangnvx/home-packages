@@ -32,6 +32,7 @@ const ON_WINDOWS = process.platform === "win32";
 export const BINS = {
   "repo-check": join(PACKAGE, "src", "bin", "repo-check.ts"),
   "repo-check-stop": join(PACKAGE, "src", "bin", "repo-check-stop.ts"),
+  "repo-check-types": join(PACKAGE, "src", "bin", "repo-check-types.ts"),
 } as const;
 
 export type Files = Readonly<Record<string, string>>;

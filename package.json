@@ -8,7 +8,7 @@
     "build": "pnpm -r run build",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node packages/repo-check/src/bin/repo-check-types.ts tsconfig.json packages/repo-check/tsconfig.build.json",
     "lint": "oxlint --format=agent",
     "knip": "knip",
     "test": "vitest run",
