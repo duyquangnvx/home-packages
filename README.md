@@ -8,9 +8,7 @@ Small tooling packages shared by several repos.
 
 ## Develop
 
-Needs Node 26 (22.18 or newer works with a warning) and pnpm.
-
 ```sh
 pnpm install
-pnpm check   # format, typecheck, lint, Module cycles, knip, tests, and the packed tarball in new repos
+pnpm check
 ```
