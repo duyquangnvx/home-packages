@@ -29,7 +29,10 @@ const OPTIONS = `{
     },
   ],
   rules: { "no-console": "off" },
-  overrides: [{ files: ["**/*.config.ts"], rules: { "import/no-default-export": "off" } }],
+  overrides: [
+    { files: ["**/*.config.ts"], rules: { "import/no-default-export": "off" } },
+    { files: ["src/**"], rules: { "no-restricted-imports": ["error", "node:fs"] } },
+  ],
 }`;
 
 const REPO = {

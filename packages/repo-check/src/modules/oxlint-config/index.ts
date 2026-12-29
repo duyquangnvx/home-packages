@@ -5,13 +5,15 @@ import type { DependenciesPolicy } from "eslint-plugin-boundaries";
 import type { OxlintConfig } from "oxlint";
 
 import { GENERIC_POLICIES, policiesOf, settingsWith } from "./lib/boundaries.ts";
+import { guardProcess } from "./lib/process-guard.ts";
 import { BASE_OVERRIDES, BASE_RULES } from "./lib/rules.ts";
 
 /**
  * `owners` names, by Module, the packages and Node built-ins that only this Module imports. `policies`
  * say which Modules may import which; they follow the generic policies and the owners, and the last one
- * that matches wins. `rules` replace base rules of the same name, and `overrides` follow the base ones.
- * `jsPlugins` load beside the base ones, and `ignorePatterns` name files Oxlint skips.
+ * that matches wins. `rules` replace base rules of the same name, but the entries that guard `process`
+ * stay until a rule is `off`, and `overrides` follow the base ones. `jsPlugins` load beside the base
+ * ones, and `ignorePatterns` name files Oxlint skips.
  */
 export type OxlintConfigOptions = {
   readonly owners?: Readonly<Record<string, readonly string[]>>;
@@ -41,6 +43,7 @@ export function oxlintConfig({
   jsPlugins = [],
   ignorePatterns = [],
 }: OxlintConfigOptions = {}): OxlintConfig {
+  const guarded = guardProcess(rules, overrides);
   return {
     plugins: ["typescript", "unicorn", "oxc", "import", "vitest", "node"],
     jsPlugins: [PLUGIN, BOUNDARIES, ...jsPlugins],
@@ -59,8 +62,8 @@ export function oxlintConfig({
           policies: [...GENERIC_POLICIES, ...policiesOf(owners), ...policies],
         },
       ],
-      ...rules,
+      ...guarded.rules,
     },
-    overrides: [...BASE_OVERRIDES, ...overrides],
+    overrides: [...BASE_OVERRIDES, ...guarded.overrides],
   };
 }
