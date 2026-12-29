@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import type { Comment, Rule } from "@oxlint/plugins";
 import { z } from "zod";
 
+import { parseJson } from "../../json-input/index.ts";
+
 const DIRECTIVE = /^\s*(oxlint-|eslint-|@ts-expect-error|@ts-ignore)/u;
 const LICENSE = /SPDX-License-Identifier|Copyright/u;
 const EXPORTS = new Set(["ExportNamedDeclaration", "ExportDefaultDeclaration"]);
@@ -19,11 +21,7 @@ const toPosix = (path: string): string => path.replaceAll("\\", "/");
 
 function readAllowlist(path: string): Allowlist {
   if (!existsSync(path)) return [];
-  const parsed = allowlistSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
-  if (!parsed.success) {
-    throw new Error(`${path} must list { file, comment, reason } entries: ${parsed.error.message}`);
-  }
-  return parsed.data;
+  return parseJson(allowlistSchema, readFileSync(path, "utf8"), path);
 }
 
 export const noComments: Rule = {

@@ -95,6 +95,16 @@ it("checks a repo that has no commit yet", async () => {
   expect((await stop(repo)).code).toBe(2);
 });
 
+it.each([
+  { input: "{ not json", says: "expected the Stop hook's input to be JSON" },
+  { input: "{}", says: "expected the Stop hook's input to match its schema: session_id: " },
+])("says what is wrong with the input $input", async ({ input, says }) => {
+  const { code, stderr } = await runBin("repo-check-stop", [], committedRepo(), { input });
+
+  expect(stderr).toContain(says);
+  expect(code).toBe(1);
+});
+
 const LONG_NAME = "n".repeat(170);
 const OVER_THE_OUTPUT_LIMIT = 65 * 1024 * 1024;
 

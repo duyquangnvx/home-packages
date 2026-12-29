@@ -52,3 +52,21 @@ it("refuses a folder without a package.json", async () => {
   expect(stderr).toMatch(/expected a package\.json in/u);
   expect(code).toBe(2);
 });
+
+it.each([
+  { name: "is not JSON", manifest: "{ not json", says: /expected .*package\.json to be JSON/u },
+  {
+    name: "has scripts of the wrong type",
+    manifest: '{ "scripts": { "lint": 1 } }',
+    says: /expected .*package\.json to match its schema: scripts\.lint: /u,
+  },
+])("names the package.json that $name", async ({ manifest, says }) => {
+  const { code, stderr } = await runBin(
+    "repo-check",
+    ["lint"],
+    tempRepo({ "package.json": manifest }),
+  );
+
+  expect(stderr).toMatch(says);
+  expect(code).toBe(1);
+});
