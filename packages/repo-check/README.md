@@ -35,14 +35,14 @@ RESULT: FAIL (lint, test)
 | 0         | `RESULT: PASS`                                                                               |
 | 1         | `RESULT: FAIL (<steps>)`                                                                     |
 | 2         | No step, or a step that is not a package script; nothing ran, and there is no `RESULT:` line |
-| 128 + n   | Stopped by signal n                                                                          |
+| 128 + n   | Stopped by signal n; there is no `RESULT:` line                                              |
 
 `Failures:` lists a failed step whose script is a single command that starts with `oxlint` or `vitest`, up to 20 lines each. To do so:
 
 - A failed `oxlint` script runs a second time, with `--format=json`.
 - A `vitest` script gets a JSON reporter added on its command line, where Vitest ignores the `reporters` of its config file. Name another reporter in the script itself (`vitest run --reporter=dot`). A script with its own `--outputFile` runs unchanged and is not listed.
 
-**Signals**: SIGINT, SIGTERM and SIGHUP go on to the running step; no other step starts, and the exit code is 128 plus the signal's number, with no `RESULT:` line. SIGKILL, and SIGTERM on Windows, cannot be caught, so they leave the running step behind.
+SIGINT, SIGTERM and SIGHUP stop the running step, and no other starts. SIGKILL, and SIGTERM on Windows, cannot be caught, so they leave the running step behind.
 
 ## `repo-check-types`
 
@@ -59,18 +59,11 @@ RESULT: FAIL (lint, test)
 apps/admin/src/main.ts: no tsconfig given to repo-check-types reads this file, so nothing checks its types. …
 ```
 
-It runs `tsc --noEmit` from the repo's `typescript`, so one script at the root covers every package, and a build config is checked without building. `--except=<glob>`, which may be repeated, leaves out files that are not meant to typecheck, such as fixtures. It exits with 0, with 1 on a type error or an unread file, and with 2 on an unknown option. It needs git.
+It runs `tsc --noEmit` from the repo's `typescript`, so one script at the root covers every package, and a build config is checked without building. `--except=<glob>`, which may be repeated, leaves out files that are not meant to typecheck, such as fixtures. It exits with 1 on a type error or an unread file, and needs git.
 
 ## `repo-check-modules`
 
-A Module is a folder at `src/modules/<name>/`. The lint compares files, so two Modules can need each other through different files while it stays green. This command fails on a cycle between Modules and names the imports that make it:
-
-```jsonc
-// package.json
-"scripts": {
-  "modules": "repo-check-modules"
-}
-```
+A Module is a folder at `src/modules/<name>/`. The lint compares files, so two Modules can need each other through different files while it stays green. This command takes no argument, fails on a cycle between Modules and names the imports that make it:
 
 ```text
 src/modules/a -> src/modules/b -> src/modules/a
@@ -78,7 +71,7 @@ src/modules/a -> src/modules/b -> src/modules/a
   src/modules/b/four.ts imports src/modules/a/three.ts
 ```
 
-One import can close many cycles, so of the cycles that share a Module it prints the shortest, says how many more it found, and names all their Modules. After a fix, run it again.
+One import can close many cycles, so of the cycles that share a Module it prints only the shortest.
 
 One script at the root covers every package, and follows an import of a workspace package by its name. It counts the imports left at run time, `import()` and re-exports included, and leaves out imports of types alone, tests, `lint/canary/` and the files git ignores. It misses:
 
@@ -86,7 +79,7 @@ One script at the root covers every package, and follows an import of a workspac
 - a cycle that passes through a file outside the Modules, such as `src/main.ts` or `src/modules/shared.ts`;
 - a workspace package whose `exports` name built files instead of its source.
 
-It runs dependency-cruiser with the repo's `typescript`, which cannot be 7.0: that version has no API to read files with. It takes no argument, and needs git. It exits with 0, with 1 on a cycle, and with 2 when it checked nothing: no file is in a Module, or it cannot use the TypeScript it finds.
+It needs git, and a `typescript` in the repo other than 7.0, which has no API to read files with. It exits with 1 on a cycle, and with 2 when it could check nothing.
 
 ## `repo-check-stop`
 
@@ -124,8 +117,6 @@ export default oxlintConfig({
       message: "Client code cannot import the server Module.",
     },
   ],
-  rules: {},
-  overrides: [],
 });
 ```
 
@@ -142,7 +133,7 @@ Every option may be left out:
 
 - `owners`: the packages and Node built-ins that only one Module imports, by its name: `{ http: ["hono"], programs: ["child_process"] }`. Subpaths, the `node:` prefix, `import()`, `require` and type-only imports are covered; `createRequire` and `process.getBuiltinModule` are not. An `allow` in `policies` exempts another file.
 - `policies`: [`boundaries/dependencies` policies](https://www.jsboundaries.dev/) for this repo's layering. They follow the generic ones, and the last policy that matches wins. They see imports of packages too (`disallow: { dependency: { source: "hono" } }`).
-- `rules`: replace base rules of the same name. A repo that sets `no-restricted-imports` or `no-restricted-properties` repeats the entries for `process`, or loses them.
+- `rules`: replace base rules of the same name. Entries for `no-restricted-imports` and `no-restricted-properties`, here and in `overrides`, add to the base's for `process`: one of the same name replaces it, and `"off"` here drops them all.
 - `overrides`: follow the base ones. An existing repo turns a rule off here for the folders it has not cleaned yet.
 - `jsPlugins`: plugins with the repo's own rules, loaded beside the base ones: `["./lint/index.ts"]`. Written in TypeScript with `Plugin` and `Rule` from `@oxlint/plugins`, they pass the base's rules on untyped values.
 - `ignorePatterns`: files Oxlint skips, such as generated or vendored code.
@@ -152,12 +143,12 @@ Do not pass the result through Oxlint's `extends`, which drops `settings`, and w
 ### What it checks
 
 - **Categories** `correctness` and `suspicious`, type-aware rules included, without `--type-aware`.
-- **Escape hatches**: `any` and the unsafe uses of it, `@ts-ignore`, an empty `catch`, a skipped or focused test, a disable comment that no longer disables anything.
-- **Modules**: a Module is a folder at `src/modules/<name>/`. Its Entry points are the files at its root; its subfolders are private to it. Only tests import a `tests/` folder, and tests go through Entry points and their own Module's `tests/`. Files in Modules import each other without cycles, `import()` and imports of types aside; [`repo-check-modules`](#repo-check-modules) checks for cycles between the Modules themselves.
-- **Environment**: `process.env`, `globalThis.process` and imports of `process` are reported outside `src/modules/env/`, by `no-restricted-properties` and `no-restricted-imports`. They miss an alias (`const p = process`).
-- **File names** (`repo-check/real-file-name`): an import of `./x.js` where only `x.ts` exists. `tsc` accepts it, and Node, which runs the source as it is, does not. A repo whose build keeps `./x.js` turns it off in `rules`.
+- **Escape hatches**: `any`, `@ts-ignore`, an empty `catch`, a skipped or focused test, an unused disable comment.
+- **[Modules](#repo-check-modules)**: the files at a Module's root are its Entry points; its subfolders are private to it, and only tests import a `tests/` folder. No cycle between files, `import()` and imports of types aside.
+- **Environment**: only `src/modules/env/` reads `process.env`. An alias (`const p = process`) is missed.
+- **File names** (`repo-check/real-file-name`): an import of `./x.js` where only `x.ts` exists, which `tsc` accepts and Node does not. A repo whose build keeps `./x.js` turns it off in `rules`.
 - **Size**: 500 lines per file.
-- **Comments** (`repo-check/no-comments`): only JSDoc on an export, a lint or type directive, a license header and a shebang. A comment forced by a dependency or platform goes in `lint/allowed-comments.json`, read from the folder Oxlint runs in:
+- **Comments** (`repo-check/no-comments`): only JSDoc on an export, a directive, a license header and a shebang. One that a dependency or platform forces goes in `lint/allowed-comments.json`, in the folder Oxlint runs in:
 
   ```json
   [{ "file": "src/clock.ts", "comment": "Safari fires focus twice.", "reason": "Browser quirk." }]
