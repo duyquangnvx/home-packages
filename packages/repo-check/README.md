@@ -1,6 +1,6 @@
 # @duyquangnvx/repo-check
 
-What a TypeScript repo needs to check itself: one command that runs its checks and says what failed, a typecheck that names the files it never read, a Stop hook for Claude Code, and a base Oxlint config. It has no config file and writes nothing into your repo.
+What a TypeScript repo needs to check itself: one command that runs its checks and says what failed, a typecheck that names the files it never read, a check for cycles between Modules, a Stop hook for Claude Code, and a base Oxlint config. It has no config file and writes nothing into your repo.
 
 ```sh
 pnpm add -D @duyquangnvx/repo-check oxlint oxlint-tsgolint
@@ -13,8 +13,8 @@ Needs Node 22.18 or newer and pnpm. Your repo picks the versions of `oxlint` and
 ```jsonc
 // package.json
 "scripts": {
-  "check": "repo-check format:check typecheck lint knip test",
-  "check:fast": "repo-check typecheck lint"
+  "check": "repo-check format:check typecheck lint modules knip test",
+  "check:fast": "repo-check typecheck lint modules"
 }
 ```
 
@@ -62,6 +62,27 @@ apps/admin/src/main.ts: no tsconfig given to repo-check-types reads this file, s
 ```
 
 It runs `tsc --noEmit` from the repo's `typescript`, so one script at the root covers every package, and a build config is checked without building. `--except=<glob>`, which may be repeated, leaves out files that are not meant to typecheck, such as fixtures. It exits with 0, with 1 on a type error or an unread file, and with 2 on an unknown option. It needs git.
+
+## `repo-check-modules`
+
+A Module is a folder at `src/modules/<name>/`. The lint compares files, so two Modules can need each other through different files while it stays green. This command fails on each cycle between Modules and names the imports that make it:
+
+```jsonc
+// package.json
+"scripts": {
+  "modules": "repo-check-modules"
+}
+```
+
+```text
+src/modules/a -> src/modules/b -> src/modules/a
+  src/modules/a/one.ts imports src/modules/b/two.ts
+  src/modules/b/four.ts imports src/modules/a/three.ts
+```
+
+One script at the root covers every package. It counts the imports left at run time, `import()` and re-exports included, and leaves out imports of types alone, tests and `lint/canary/`. It misses an import through a `paths` alias of `tsconfig.json`, and a cycle that passes through a file outside `src/modules/`.
+
+It runs dependency-cruiser with the repo's `typescript`, which cannot be 7.0: that version has no API to read files with. It takes no argument, and needs git. It exits with 0, with 1 on a cycle, and with 2 when it checked nothing: no file is in a Module, or it cannot use the TypeScript it finds.
 
 ## `repo-check-stop`
 
@@ -128,7 +149,7 @@ Do not pass the result through Oxlint's `extends`, which drops `settings`, and w
 
 - **Categories** `correctness` and `suspicious`, type-aware rules included, without `--type-aware`.
 - **Escape hatches**: `any` and the unsafe uses of it, `@ts-ignore`, an empty `catch`, a skipped or focused test, a disable comment that no longer disables anything.
-- **Modules**: a Module is a folder at `src/modules/<name>/`. Its Entry points are the files at its root; its subfolders are private to it. Only tests import a `tests/` folder, and tests go through Entry points and their own Module's `tests/`. Modules import each other without cycles.
+- **Modules**: a Module is a folder at `src/modules/<name>/`. Its Entry points are the files at its root; its subfolders are private to it. Only tests import a `tests/` folder, and tests go through Entry points and their own Module's `tests/`. Files in Modules import each other without cycles, `import()` and imports of types aside; [`repo-check-modules`](#repo-check-modules) checks for cycles between the Modules themselves.
 - **Environment**: `process.env`, `globalThis.process` and imports of `process` are reported outside `src/modules/env/`, by `no-restricted-properties` and `no-restricted-imports`. They miss an alias (`const p = process`).
 - **File names** (`repo-check/real-file-name`): an import of `./x.js` where only `x.ts` exists. `tsc` accepts it, and Node, which runs the source as it is, does not. A repo whose build keeps `./x.js` turns it off in `rules`.
 - **Size**: 500 lines per file.

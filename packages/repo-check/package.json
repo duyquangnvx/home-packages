@@ -18,6 +18,7 @@
   },
   "bin": {
     "repo-check": "./dist/bin/repo-check.js",
+    "repo-check-modules": "./dist/bin/repo-check-modules.js",
     "repo-check-stop": "./dist/bin/repo-check-stop.js",
     "repo-check-types": "./dist/bin/repo-check-types.js"
   },
@@ -38,6 +39,7 @@
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "dependency-cruiser": "^18.9.1",
     "eslint-plugin-boundaries": "^7.4.5",
     "zod": "^4.6.7"
   },

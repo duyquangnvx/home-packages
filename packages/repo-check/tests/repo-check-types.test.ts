@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
-
 import { expect, it } from "vitest";
 
-import { type Files, type Finished, runBin, tempRepo } from "./support/temp-repo.ts";
+import { type Files, type Finished, gitRepo, runBin } from "./support/temp-repo.ts";
 
 const tsconfig = (include: readonly string[], extra: Readonly<Record<string, unknown>> = {}) =>
   JSON.stringify({
@@ -20,12 +18,6 @@ const WORKSPACE = {
   "apps/web/src/main.ts": "export const web = 1;\n",
 };
 const BOTH = ["tsconfig.json", "apps/web/tsconfig.json"];
-
-function gitRepo(files: Files): string {
-  const repo = tempRepo(files);
-  execFileSync("git", ["init", "-q"], { cwd: repo });
-  return repo;
-}
 
 const types = (files: Files, ...args: readonly string[]): Promise<Finished> =>
   runBin("repo-check-types", args, gitRepo(files));

@@ -17,6 +17,7 @@ import {
 
 const PACKAGE = join(import.meta.dirname, "..", "..");
 const KNIP = "knip@6.56.2";
+const TYPESCRIPT_WITHOUT_API = "typescript@7.0.2";
 const VITE_PLUS = "vite-plus@1.11.1";
 
 const OPTIONS = `{
@@ -97,10 +98,11 @@ it("runs repo-check, with a config that TypeScript, Oxlint and Knip accept", asy
   const repo = await install(
     {
       "package.json": packageJson({
-        check: "repo-check typecheck lint knip",
+        check: "repo-check typecheck lint modules knip",
         knip: "knip",
         typecheck: "repo-check-types",
         lint: "oxlint",
+        modules: "repo-check-modules",
       }),
       "oxlint.config.ts": `import { oxlintConfig } from "@duyquangnvx/repo-check/oxlint";\n\nexport default oxlintConfig(${OPTIONS});\n`,
     },
@@ -126,6 +128,18 @@ it("runs repo-check, with a config that TypeScript, Oxlint and Knip accept", asy
     input: "{}",
   }).finished;
   expect(stop.stderr).toContain("session_id");
+
+  writeFiles(repo, { "src/modules/b/back.ts": 'export { a as back } from "../a/index.ts";\n' });
+  const cycle = await runPnpm(repo, "run", "modules");
+  expect(cycle.stdout).toContain("src/modules/a -> src/modules/b -> src/modules/a\n");
+  expect(cycle.code).toBe(1);
+
+  await runPnpm(repo, "add", "--save-dev", `--store-dir=${storeDir}`, TYPESCRIPT_WITHOUT_API);
+  const unchecked = await runPnpm(repo, "run", "modules");
+  expect(unchecked.stderr).toContain(
+    "finds no typescript that it can use here, so it checked nothing",
+  );
+  expect(unchecked.code).toBe(2);
 });
 
 it("gives the same config to Vite+ under lint in vite.config.ts", async () => {

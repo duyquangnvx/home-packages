@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { typescriptFiles } from "./lib/git-files.ts";
+import { typescriptFiles } from "../repo-files/index.ts";
 import { check } from "./lib/tsc.ts";
 
 const USAGE = "usage: repo-check-types [--except=<glob>]... [<tsconfig>...]";
