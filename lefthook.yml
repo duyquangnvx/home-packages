@@ -7,3 +7,5 @@ pre-commit:
     - name: lint
       glob: "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"
       run: node_modules/.bin/oxlint --format=agent {staged_files}
+    - name: public
+      run: node_modules/.bin/vitest run tests/public.test.ts

@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     maxWorkers: 4,
     testTimeout: 60_000,
-    include: ["packages/*/tests/**/*.test.ts"],
+    include: ["tests/*.test.ts", "packages/*/tests/**/*.test.ts"],
     exclude: [...configDefaults.exclude, "packages/*/tests/tarball/**"],
   },
 });
