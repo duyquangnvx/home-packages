@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 const TYPESCRIPT = ["*.ts", "*.tsx", "*.mts", "*.cts"];
 
+/** Lists the TypeScript files under `dir` that git knows or would add, but for the `except` globs. */
 export function typescriptFiles(dir: string, except: readonly string[]): readonly string[] {
   const excluded = except.map((glob) => `:(exclude,glob)${glob}`);
   const listed = execFileSync(

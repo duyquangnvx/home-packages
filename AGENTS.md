@@ -11,7 +11,7 @@ The repo is public: nothing in it names a private repo, an employer or a path of
 ## Commands
 
 - `pnpm check`: the merge gate, which CI runs on every pull request, so run it locally only to reproduce a red pipeline. Its last line is the verdict, `RESULT: PASS` or `RESULT: FAIL (<failed checks>)`.
-- `pnpm check:fast`: typecheck and lint, which the Stop hook runs when an agent finishes with changes.
+- `pnpm check:fast`: typecheck, lint and the check for Module cycles, which the Stop hook runs when an agent finishes with changes.
 - `pnpm test <file>`: run one test file.
 - `pnpm test:tarball`: build and pack each package, then use the tarball in new repos; needs the network.
 

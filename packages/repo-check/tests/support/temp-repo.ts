@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -31,6 +31,7 @@ const ON_WINDOWS = process.platform === "win32";
 
 export const BINS = {
   "repo-check": join(PACKAGE, "src", "bin", "repo-check.ts"),
+  "repo-check-modules": join(PACKAGE, "src", "bin", "repo-check-modules.ts"),
   "repo-check-stop": join(PACKAGE, "src", "bin", "repo-check-stop.ts"),
   "repo-check-types": join(PACKAGE, "src", "bin", "repo-check-types.ts"),
 } as const;
@@ -85,6 +86,12 @@ export function tempRepo(files: Files): string {
   writeFiles(dir, { ".gitignore": "node_modules\n", ...files });
   linkInstalledPackages(join(dir, "node_modules"));
   return dir;
+}
+
+export function gitRepo(files: Files): string {
+  const repo = tempRepo(files);
+  execFileSync("git", ["init", "-q"], { cwd: repo });
+  return repo;
 }
 
 export const packageJson = (scripts: Files): string =>

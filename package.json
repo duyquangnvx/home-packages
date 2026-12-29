@@ -10,12 +10,13 @@
     "format:check": "oxfmt --check",
     "typecheck": "node packages/repo-check/src/bin/repo-check-types.ts tsconfig.json packages/repo-check/tsconfig.build.json",
     "lint": "oxlint --format=agent",
+    "modules": "node packages/repo-check/src/bin/repo-check-modules.ts",
     "knip": "knip",
     "test": "vitest run",
     "test:tarball": "vitest run --config=vitest.tarball.config.ts",
     "fix": "oxfmt && oxlint --fix",
-    "check:fast": "node packages/repo-check/src/bin/repo-check.ts typecheck lint",
-    "check": "node packages/repo-check/src/bin/repo-check.ts format:check typecheck lint knip test test:tarball"
+    "check:fast": "node packages/repo-check/src/bin/repo-check.ts typecheck lint modules",
+    "check": "node packages/repo-check/src/bin/repo-check.ts format:check typecheck lint modules knip test test:tarball"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
