@@ -35,32 +35,62 @@ it("names each step of a cycle between Modules that no two files share, once", a
 });
 
 it("sees every form of import that is left at run time", async () => {
-  const back = {
-    "src/modules/private/lib/deep.ts": 'import "../../base/base.ts";\n',
-    "src/modules/dynamic/index.ts": 'export const load = () => import("../base/base.ts");\n',
-    "src/modules/reexport/index.ts": 'export { base } from "../base/base.ts";\n',
-    "src/modules/emitted/index.ts": 'export { base } from "../base/base.js";\n',
-    "src/modules/view/index.tsx":
-      'import { base } from "../base/base.ts";\n\nexport const View = () => <b>{base}</b>;\n',
+  const forms = {
+    "private/lib/deep.ts": 'import "../../private-base/base.ts";\n',
+    "dynamic/index.ts": 'export const load = () => import("../dynamic-base/base.ts");\n',
+    "reexport/index.ts": 'export { base } from "../reexport-base/base.ts";\n',
+    "emitted/index.ts": 'export { base } from "../emitted-base/base.js";\n',
+    "view/index.tsx":
+      'import { base } from "../view-base/base.ts";\n\nexport const View = () => <b>{base}</b>;\n',
   };
+  const names = Object.keys(forms).map((file) => file.split("/")[0] ?? "");
+  const files = [
+    ...Object.entries(forms).map(([file, code]) => [`src/modules/${file}`, code] as const),
+    ...names.flatMap((name) => [
+      [`src/modules/${name}/start.ts`, "export const start = 1;\n"] as const,
+      [`src/modules/${name}-base/base.ts`, "export const base = 1;\n"] as const,
+      [`src/modules/${name}-base/back.ts`, `import "../${name}/start.ts";\n`] as const,
+    ]),
+  ];
+  const { code, stdout } = await modules(Object.fromEntries(files));
+
+  expect(code).toBe(1);
+  for (const file of Object.keys(forms)) {
+    const name = file.split("/")[0] ?? "";
+    expect(stdout).toContain(`  src/modules/${file} imports src/modules/${name}-base/base.ts\n`);
+  }
+});
+
+it("names the shortest of the cycles that share a Module, and counts the rest", async () => {
   const { code, stdout } = await modules({
-    ...back,
-    "src/modules/private/index.ts": "export const index = 1;\n",
-    "src/modules/base/base.ts": "export const base = 1;\n",
-    "src/modules/base/all.ts": [
-      'import "../private/index.ts";',
-      'import "../dynamic/index.ts";',
-      'import "../reexport/index.ts";',
-      'import "../emitted/index.ts";',
-      'import "../view/index.tsx";',
-      "",
-    ].join("\n"),
+    "src/modules/a/index.ts": 'import "../b/index.ts";\n',
+    "src/modules/b/index.ts": 'import "../c/index.ts";\n',
+    "src/modules/c/index.ts": 'import "../a/index.ts";\nimport "../d/index.ts";\n',
+    "src/modules/d/index.ts": 'import "../c/index.ts";\n',
+    "src/modules/x/index.ts": 'import "../y/index.ts";\n',
+    "src/modules/y/index.ts": 'import "../x/index.ts";\n',
   });
 
   expect(code).toBe(1);
-  for (const file of Object.keys(back)) {
-    expect(stdout).toContain(`  ${file} imports src/modules/base/base.ts\n`);
-  }
+  expect(stdout).toContain(
+    [
+      "src/modules/c -> src/modules/d -> src/modules/c",
+      "  src/modules/c/index.ts imports src/modules/d/index.ts",
+      "  src/modules/d/index.ts imports src/modules/c/index.ts",
+      "  and at least 1 more between src/modules/a, src/modules/b, src/modules/c, src/modules/d",
+      "",
+    ].join("\n"),
+  );
+  expect(
+    stdout
+      .split("\n")
+      .filter((line) => line.includes(" -> "))
+      .toSorted(),
+  ).toEqual([
+    "src/modules/c -> src/modules/d -> src/modules/c",
+    "src/modules/x -> src/modules/y -> src/modules/x",
+  ]);
+  expect(stdout.match(/at least/gu)).toHaveLength(1);
 });
 
 it("leaves types, tests, canaries and a Module's own folders alone", async () => {

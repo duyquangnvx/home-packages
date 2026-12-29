@@ -20,10 +20,15 @@ const resultSchema = z.object({
 
 type Import = { readonly from: string; readonly to: string };
 type Step = Import & { readonly imports: readonly Import[] };
-export type Cycle = readonly Step[];
+type Cycle = readonly Step[];
+export type Tangle = {
+  readonly modules: readonly string[];
+  readonly shortest: Cycle;
+  readonly others: number;
+};
 
 type Checked =
-  | { readonly checked: true; readonly cycles: readonly Cycle[] }
+  | { readonly checked: true; readonly tangles: readonly Tangle[] }
   | { readonly checked: false; readonly reason: string };
 
 function moduleOf(file: string): string | undefined {
@@ -95,7 +100,26 @@ function fromFirstName(cycle: Cycle): Cycle {
   return [...cycle.slice(first), ...cycle.slice(0, first)];
 }
 
-export async function findCycles(files: readonly string[]): Promise<Checked> {
+const modulesOf = (cycles: readonly Cycle[]): readonly string[] =>
+  [...new Set(cycles.flat().map(({ from }) => from))].toSorted();
+
+function groupedBySharedModule(cycles: readonly Cycle[]): readonly (readonly Cycle[])[] {
+  return cycles.reduce<readonly (readonly Cycle[])[]>((groups, cycle) => {
+    const names = modulesOf([cycle]);
+    const shares = (group: readonly Cycle[]): boolean =>
+      modulesOf(group).some((name) => names.includes(name));
+    return [...groups.filter((group) => !shares(group)), [...groups.filter(shares).flat(), cycle]];
+  }, []);
+}
+
+function tangleOf(cycles: readonly Cycle[]): readonly Tangle[] {
+  const [shortest, ...others] = cycles.toSorted((one, other) => one.length - other.length);
+  return shortest === undefined
+    ? []
+    : [{ modules: modulesOf(cycles), shortest, others: others.length }];
+}
+
+export async function findTangles(files: readonly string[]): Promise<Checked> {
   const reason = missingTypescript();
   if (reason !== undefined) return { checked: false, reason };
   const modules = new Map(
@@ -114,5 +138,6 @@ export async function findCycles(files: readonly string[]): Promise<Checked> {
       return cycle === undefined ? [] : [fromFirstName(cycle)];
     })
     .map((cycle) => [cycle.map(({ from }) => from).join("\n"), cycle] as const);
-  return { checked: true, cycles: [...new Map(cycles).values()] };
+  const unique = [...new Map(cycles).values()];
+  return { checked: true, tangles: groupedBySharedModule(unique).flatMap(tangleOf) };
 }

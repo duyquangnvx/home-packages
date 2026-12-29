@@ -63,7 +63,7 @@ It runs `tsc --noEmit` from the repo's `typescript`, so one script at the root c
 
 ## `repo-check-modules`
 
-A Module is a folder at `src/modules/<name>/`. The lint compares files, so two Modules can need each other through different files while it stays green. This command fails on each cycle between Modules and names the imports that make it:
+A Module is a folder at `src/modules/<name>/`. The lint compares files, so two Modules can need each other through different files while it stays green. This command fails on a cycle between Modules and names the imports that make it:
 
 ```jsonc
 // package.json
@@ -77,6 +77,8 @@ src/modules/a -> src/modules/b -> src/modules/a
   src/modules/a/one.ts imports src/modules/b/two.ts
   src/modules/b/four.ts imports src/modules/a/three.ts
 ```
+
+One import can close many cycles, so of the cycles that share a Module it prints the shortest, says how many more it found, and names all their Modules. After a fix, run it again.
 
 One script at the root covers every package, and follows an import of a workspace package by its name. It counts the imports left at run time, `import()` and re-exports included, and leaves out imports of types alone, tests, `lint/canary/` and the files git ignores. It misses:
 
