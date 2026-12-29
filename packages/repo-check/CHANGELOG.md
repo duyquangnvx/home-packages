@@ -1,5 +1,11 @@
 # @duyquangnvx/repo-check
 
+## 0.5.1
+
+### Patch Changes
+
+- 3232497: `repo-check-modules` prints the shortest of the cycles that share a Module, with the number of others it found and the names of all their Modules. It printed every one, so a single import in the wrong direction could fill hundreds of lines.
+
 ## 0.5.0
 
 ### Minor Changes
