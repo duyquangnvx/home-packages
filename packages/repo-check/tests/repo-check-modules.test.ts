@@ -1,3 +1,6 @@
+import { mkdirSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, it } from "vitest";
 
 import { type Files, type Finished, gitRepo, runBin } from "./support/temp-repo.ts";
@@ -98,7 +101,7 @@ it("names the Module, not its private folder, when a cycle enters through it", a
   const { code, stdout } = await modules({
     "src/modules/a/index.ts": 'import "../b/lib/impl.ts";\n',
     "src/modules/b/index.ts": 'import "../a/index.ts";\n',
-    "src/modules/b/lib/impl.ts": 'import "../index.ts";\n',
+    "src/modules/b/lib/impl.ts": "export const impl = 1;\n",
   });
 
   expect(code).toBe(1);
@@ -106,6 +109,41 @@ it("names the Module, not its private folder, when a cycle enters through it", a
     "src/modules/a -> src/modules/b -> src/modules/a",
   ]);
   expect(stdout).toContain("  src/modules/a/index.ts imports src/modules/b/lib/impl.ts\n");
+});
+
+it("follows a package of the workspace by its name, through its exports", async () => {
+  const repo = gitRepo({
+    "packages/x/package.json":
+      '{ "name": "@w/x", "type": "module", "exports": { ".": "./src/modules/a/three.ts" } }',
+    "packages/x/src/modules/a/one.ts": 'import "@w/y/c";\n',
+    "packages/x/src/modules/a/three.ts": "export const three = 3;\n",
+    "packages/y/package.json":
+      '{ "name": "@w/y", "type": "module", "exports": { "./c": { "import": "./src/modules/c/index.ts" } } }',
+    "packages/y/src/modules/c/index.ts": 'import "@w/x";\n',
+  });
+  for (const [from, to] of [
+    ["x", "y"],
+    ["y", "x"],
+  ] as const) {
+    const scope = join(repo, "packages", from, "node_modules", "@w");
+    mkdirSync(scope, { recursive: true });
+    symlinkSync(join(repo, "packages", to), join(scope, to), "junction");
+  }
+
+  const { code, stdout } = await runBin("repo-check-modules", [], repo);
+
+  expect(code).toBe(1);
+  expect(stdout).toContain(
+    "packages/x/src/modules/a -> packages/y/src/modules/c -> packages/x/src/modules/a\n",
+  );
+});
+
+it("leaves out a file git ignores, which another checkout does not have", async () => {
+  expect(await modules({ ...CYCLE, ".gitignore": "node_modules\nfour.ts\n" })).toEqual({
+    code: 0,
+    stdout: "",
+    stderr: "",
+  });
 });
 
 it("lists three imports of a step and counts the rest", async () => {

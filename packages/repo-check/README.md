@@ -80,7 +80,11 @@ src/modules/a -> src/modules/b -> src/modules/a
   src/modules/b/four.ts imports src/modules/a/three.ts
 ```
 
-One script at the root covers every package. It counts the imports left at run time, `import()` and re-exports included, and leaves out imports of types alone, tests and `lint/canary/`. It misses an import through a `paths` alias of `tsconfig.json`, and a cycle that passes through a file outside `src/modules/`.
+One script at the root covers every package, and follows an import of a workspace package by its name. It counts the imports left at run time, `import()` and re-exports included, and leaves out imports of types alone, tests, `lint/canary/` and the files git ignores. It misses:
+
+- an import through a `paths` alias of `tsconfig.json`, and `import x = require()`;
+- a cycle that passes through a file outside the Modules, such as `src/main.ts` or `src/modules/shared.ts`;
+- a workspace package whose `exports` name built files instead of its source.
 
 It runs dependency-cruiser with the repo's `typescript`, which cannot be 7.0: that version has no API to read files with. It takes no argument, and needs git. It exits with 0, with 1 on a cycle, and with 2 when it checked nothing: no file is in a Module, or it cannot use the TypeScript it finds.
 
