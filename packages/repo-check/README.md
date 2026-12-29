@@ -33,7 +33,7 @@ RESULT: FAIL (lint, test)
 | Exit code | Meaning                                                                                      |
 | --------- | -------------------------------------------------------------------------------------------- |
 | 0         | `RESULT: PASS`                                                                               |
-| 1         | `RESULT: FAIL (<steps>)`; without a `RESULT:` line, the machine lock itself failed           |
+| 1         | `RESULT: FAIL (<steps>)`                                                                     |
 | 2         | No step, or a step that is not a package script; nothing ran, and there is no `RESULT:` line |
 | 128 + n   | Stopped by signal n                                                                          |
 
@@ -41,8 +41,6 @@ RESULT: FAIL (lint, test)
 
 - A failed `oxlint` script runs a second time, with `--format=json`.
 - A `vitest` script gets a JSON reporter added on its command line, where Vitest ignores the `reporters` of its config file. Name another reporter in the script itself (`vitest run --reporter=dot`). A script with its own `--outputFile` runs unchanged and is not listed.
-
-**Machine lock**: when `~/.agents/home/scripts/machine-lock.ts` exists, `repo-check` runs behind it, so that one check runs at a time on that machine. When every step is one of `build`, `format:check`, `knip`, `lint` and `typecheck`, it takes the lock's `--light` lane and need not wait for a check that runs tests. Elsewhere, such as in CI, it runs at once.
 
 **Signals**: SIGINT, SIGTERM and SIGHUP go on to the running step; no other step starts, and the exit code is 128 plus the signal's number, with no `RESULT:` line. SIGKILL, and SIGTERM on Windows, cannot be caught, so they leave the running step behind.
 
