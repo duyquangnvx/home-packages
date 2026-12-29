@@ -69,6 +69,7 @@ const MISTAKES: Readonly<Record<string, string>> = {
   "preserve-caught-error":
     'export function f(): void {\n  try {\n    JSON.parse("1");\n  } catch {\n    throw new Error("Expected JSON");\n  }\n}\n',
   "no-restricted-properties": "export const x = process.env.X;\n",
+  "import/no-cycle": 'export * from "./back.ts";\n',
   "repo-check/no-comments": "// Adds one.\nexport const x = 1;\n",
   "repo-check/real-file-name": 'export { b } from "./modules/b/index.js";\n',
   "boundaries/dependencies": 'export { impl } from "./modules/a/lib/impl.ts";\n',
@@ -91,8 +92,10 @@ const MISTAKES: Readonly<Record<string, string>> = {
     'import { expect, it } from "vitest";\nit.only("x", () => {\n  expect(1).toBe(1);\n});\n',
 };
 
+const IN_A_MODULE = new Set(["import/no-cycle"]);
+
 const mistakeFile = (rule: string): string =>
-  `src/${rule.replace("/", ".")}${rule.startsWith("vitest/") ? ".test" : ""}.ts`;
+  `src/${IN_A_MODULE.has(rule) ? "modules/b/" : ""}${rule.replace("/", ".")}${rule.startsWith("vitest/") ? ".test" : ""}.ts`;
 
 const codeOf = (rule: string): string => {
   const [plugin, name] = rule.includes("/") ? rule.split("/") : ["eslint", rule];
@@ -100,14 +103,24 @@ const codeOf = (rule: string): string => {
 };
 
 it("reports every base rule that is on", async () => {
-  const on = Object.entries(oxlintConfig().rules ?? {}).filter(([, setting]) => setting !== "off");
-  expect(Object.keys(MISTAKES).toSorted()).toEqual(on.map(([rule]) => rule).toSorted());
+  const { rules = {}, overrides = [] } = oxlintConfig();
+  const on = [rules, ...overrides.map((override) => override.rules ?? {})]
+    .flatMap((each) => Object.entries(each))
+    .filter(([, setting]) => setting !== "off");
+  const names = [...new Set(on.map(([rule]) => rule))];
+  expect(Object.keys(MISTAKES).toSorted()).toEqual(names.toSorted());
 
   const files = Object.entries(MISTAKES).map(([rule, content]): [string, string] => [
     mistakeFile(rule),
     content,
   ]);
-  const reports = await lint(lintRepo({ ...MODULES, ...Object.fromEntries(files) }));
+  const reports = await lint(
+    lintRepo({
+      ...MODULES,
+      "src/modules/b/back.ts": 'export * from "./import.no-cycle.ts";\n',
+      ...Object.fromEntries(files),
+    }),
+  );
 
   const expected = Object.keys(MISTAKES).map((rule) => `${mistakeFile(rule)} ${codeOf(rule)}`);
   expect(reports).toEqual(expect.arrayContaining(expected));
@@ -245,6 +258,17 @@ describe("rules", () => {
   ])("report $group", async ({ files, reports }) => {
     expect(await lint(lintRepo(files))).toEqual(reports);
   });
+});
+
+it("names the comment allowlist and the field that does not match", async () => {
+  const repo = lintRepo({
+    "src/x.ts": "export const x = 1;\n",
+    "lint/allowed-comments.json": '[{ "file": "src/x.ts", "comment": "Safari." }]',
+  });
+
+  expect(await lint(repo, "src/x.ts")).toEqual([
+    expect.stringContaining("expected lint/allowed-comments.json to match its schema: 0.reason: "),
+  ]);
 });
 
 describe("Module boundaries", () => {

@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 
 import { z } from "zod";
 
-import { parseReport } from "./json-report.ts";
+import { parseJson } from "../../json-input/index.ts";
 import { NO_REPORT, type StepReport } from "./step-report.ts";
 
 const configSchema = z.object({
@@ -35,7 +35,11 @@ function defaultReporters(dir: string): readonly string[] {
 
 function failures(reportFile: string, dir: string): readonly string[] {
   const root = realpathSync.native(dir);
-  const { testResults } = parseReport(reportSchema, readFileSync(reportFile, "utf8"), "Vitest");
+  const { testResults } = parseJson(
+    reportSchema,
+    readFileSync(reportFile, "utf8"),
+    "the report from Vitest",
+  );
   return testResults.flatMap(({ name, status, message, assertionResults }) => {
     const file = relative(root, name).replaceAll("\\", "/");
     const failed = assertionResults.filter((assertion) => assertion.status === "failed");

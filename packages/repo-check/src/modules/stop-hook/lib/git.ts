@@ -1,12 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
-const OUTPUT_LIMIT = 64 * 1024 * 1024;
+export const OUTPUT_LIMIT_BYTES = 67_108_864;
 
 const git = (...args: readonly string[]): string =>
   execFileSync("git", args, {
     encoding: "utf8",
-    maxBuffer: OUTPUT_LIMIT,
+    maxBuffer: OUTPUT_LIMIT_BYTES,
     stdio: ["ignore", "pipe", "pipe"],
   });
 

@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import { parseJson } from "../../json-input/index.ts";
 import type { Children } from "./children.ts";
-import { parseReport } from "./json-report.ts";
 import type { StepReport } from "./step-report.ts";
 
 const PROGRAM = /^\s*oxlint/u;
@@ -40,7 +40,7 @@ async function failures(
     shell: true,
     stdout: "pipe",
   });
-  const { diagnostics } = parseReport(reportSchema, stdout, "Oxlint");
+  const { diagnostics } = parseJson(reportSchema, stdout, "the report from Oxlint");
   const errors = diagnostics.filter(({ severity }) => severity === "error");
   return (errors.length === 0 ? diagnostics : errors)
     .map(({ filename, labels: [label], code, message }) => ({

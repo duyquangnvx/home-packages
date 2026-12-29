@@ -15,11 +15,13 @@
     "test": "vitest run",
     "test:tarball": "vitest run --config=vitest.tarball.config.ts",
     "fix": "oxfmt && oxlint --fix",
+    "release:setup": "bash -c 'bash <(gh api \"repos/duyquangnvx/workflows/contents/scripts/setup-consumer.sh?ref=v1\" -H \"Accept: application/vnd.github.raw\") \"$@\"' setup-consumer",
     "check:fast": "node packages/repo-check/src/bin/repo-check.ts typecheck lint modules",
     "check": "node packages/repo-check/src/bin/repo-check.ts format:check typecheck lint modules knip test test:tarball"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
+    "@changesets/read": "^1.1.0",
     "@types/node": "^26.6.12",
     "knip": "^6.56.2",
     "lefthook": "^2.3.3",

@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { parseJson } from "../../json-input/index.ts";
+
 const USAGE = "usage: repo-check <package script> [<package script> ...]";
 
 const manifestSchema = z.object({ scripts: z.record(z.string(), z.string()).default({}) });
@@ -16,7 +18,7 @@ export type StepsResult =
 export function findSteps(names: readonly string[], dir: string): StepsResult {
   const file = join(dir, "package.json");
   if (!existsSync(file)) return { ok: false, reason: `expected a package.json in ${dir}` };
-  const { scripts } = manifestSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  const { scripts } = parseJson(manifestSchema, readFileSync(file, "utf8"), file);
   const available = `Scripts in ${file}: ${Object.keys(scripts).join(", ") || "none"}`;
   if (names.length === 0) {
     return { ok: false, reason: `expected at least one step\n${USAGE}\n${available}` };
