@@ -1,5 +1,11 @@
 # @duyquangnvx/repo-check
 
+## 0.5.2
+
+### Patch Changes
+
+- 7a04f8f: An error about a malformed `package.json`, `lint/allowed-comments.json` or Stop hook input names the file or input and each field that does not match.
+
 ## 0.5.1
 
 ### Patch Changes
