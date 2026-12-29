@@ -6,7 +6,7 @@ A public pnpm workspace of small tooling packages that several repos share, one 
 
 A file becomes a package here only when several repos use it unchanged and it still changes. A shared repo is no reason to make more packages. Products keep their own repos.
 
-The repo is public: nothing in it names a private repo, an employer or a path of one machine. The one exception is `~/.agents/home/scripts/machine-lock.ts`, which `repo-check` documents.
+The repo is public: nothing in it names a private repo, an employer or a path of one machine.
 
 ## Commands
 

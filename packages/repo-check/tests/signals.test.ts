@@ -10,9 +10,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { freePort, homeWithLock, locks } from "./support/locks.ts";
 import {
-  type Files,
   packageJson,
   type Running,
   startBin,
@@ -35,9 +33,9 @@ writeFileSync("started", "");
 setInterval(() => {}, 1000);
 `;
 
-function startIn(repo: string, steps: readonly string[], env: Files = {}): Running {
+function startIn(repo: string, steps: readonly string[]): Running {
   mkdirSync(join(repo, "tmp"));
-  return startBin("repo-check", steps, repo, { env: { TMPDIR: join(repo, "tmp"), ...env } });
+  return startBin("repo-check", steps, repo, { env: { TMPDIR: join(repo, "tmp") } });
 }
 
 async function terminateOnceStarted(repo: string, { child, finished }: Running): Promise<void> {
@@ -64,19 +62,6 @@ describe.skipIf(process.platform === "win32")("SIGTERM", () => {
     const repo = steppingRepo();
 
     await terminateOnceStarted(repo, startIn(repo, ["slow", "next"]));
-
-    expect(existsSync(join(repo, "stopped"))).toBe(true);
-    expect(existsSync(join(repo, "next"))).toBe(false);
-  });
-
-  it.each(locks)("reaches the step through $name", async ({ file }) => {
-    const repo = steppingRepo();
-    const home = homeWithLock(file);
-
-    await terminateOnceStarted(
-      repo,
-      startIn(repo, ["slow", "next"], { HOME: home, MACHINE_LOCK_PORT: await freePort() }),
-    );
 
     expect(existsSync(join(repo, "stopped"))).toBe(true);
     expect(existsSync(join(repo, "next"))).toBe(false);
